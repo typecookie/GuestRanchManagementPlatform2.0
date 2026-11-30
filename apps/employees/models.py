@@ -55,6 +55,9 @@ class PositionHistory(models.Model):
 class Interview(models.Model):
     class Status(models.TextChoices):
         JOB_OFFERED = "job_offered", "Job Offered"
+        PAPERWORK_REQUEST_SENT = "paperwork_request_sent", "Paperwork Request Sent to Office"
+        OFFER_SENT = "offer_sent", "Offer Sent"
+        OFFER_ACCEPTED = "offer_accepted", "Offer Accepted"
         FOLLOW_UP = "follow_up", "Follow-up Required"
         NOT_RECOMMENDED = "not_recommended", "Not Recommended"
         PROMOTION_RECOMMENDED = "promotion_recommended", "Recommended for Promotion"
@@ -73,6 +76,14 @@ class Interview(models.Model):
     
     # Conditional fields
     offered_position = models.CharField(max_length=255, blank=True, help_text="Position offered if job offered")
+    staff_schedule = models.ForeignKey(
+        'StaffSchedule',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='interviews',
+        help_text="Assigned staffing schedule slot (tentative while in offer workflow, confirmed upon hiring)"
+    )
     follow_up_reason = models.TextField(blank=True, help_text="Reason why follow-up is required")
     
     @property

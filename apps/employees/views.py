@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.http import JsonResponse
 from datetime import date, timedelta
 from apps.groups.decorators import module_permission_required
+from apps.groups.utils import has_module_permission
 from .models import Employee, PositionHistory, Interview, StaffSchedule, Department, Position, SeasonPositionTarget
 from .forms import (
     EmployeeForm, PositionHistoryForm, InterviewForm,
@@ -201,18 +202,51 @@ def hire_candidate(request, pk):
         form = EmployeeForm(request.POST)
         if form.is_valid():
             employee = form.save()
+            candidate_name = interview.candidate_name
             interview.employee = employee
             interview.save()
             
+            start_date_for_history = interview.date
+            # Confirm any staff schedule linked to this interview
+            if interview.staff_schedule:
+                sched = interview.staff_schedule
+                sched.employee = employee
+                sched.placeholder_name = ''
+                sched.is_placeholder = False
+                sched.status = StaffSchedule.Status.CONFIRMED
+                if employee.current_position:
+                    sched.position = employee.current_position
+                    if not sched.department:
+                        pos_match = Position.objects.filter(title__iexact=sched.position.strip()).first()
+                        if pos_match and pos_match.department:
+                            sched.department = pos_match.department
+                sched.save()
+                if sched.start_date:
+                    start_date_for_history = sched.start_date
+
+            # Also confirm any other tentative/placeholder schedule entries matching this candidate
+            if candidate_name:
+                matching_schedules = StaffSchedule.objects.filter(
+                    employee__isnull=True,
+                    placeholder_name__iexact=candidate_name.strip()
+                )
+                for msched in matching_schedules:
+                    msched.employee = employee
+                    msched.placeholder_name = ''
+                    msched.is_placeholder = False
+                    msched.status = StaffSchedule.Status.CONFIRMED
+                    msched.save()
+
             # Record initial position history if position was specified
             if employee.current_position:
                 PositionHistory.objects.create(
                     employee=employee,
                     position=employee.current_position,
-                    start_date=interview.date,
+                    start_date=start_date_for_history,
                     notes=f"Hired from candidate interview conducted on {interview.date}"
                 )
             
+            messages.success(request, f"Successfully hired {employee.full_name} and confirmed their staffing schedule assignment.")
             return redirect('employees:employee_detail', pk=employee.pk)
     else:
         candidate_name = interview.candidate_name.strip() if interview.candidate_name else ""
@@ -241,7 +275,7 @@ def hire_candidate(request, pk):
 @login_required
 @module_permission_required('Employees', 'read')
 def interview_list(request):
-    interviews = Interview.objects.all().select_related('employee')
+    interviews = Interview.objects.all().select_related('employee', 'staff_schedule', 'staff_schedule__season', 'staff_schedule__department')
     status_filter = request.GET.get('status')
     type_filter = request.GET.get('type')
     search_query = request.GET.get('q')
@@ -646,14 +680,72 @@ def staff_schedule_link_employee(request, pk):
 @module_permission_required('Employees', 'read')
 def department_position_list(request):
     ensure_default_departments_and_positions()
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'save_standard_counts':
+            if not has_module_permission(request.user, 'Employees', 'write'):
+                messages.error(request, "You do not have permission to modify positions.")
+                return redirect('employees:department_position_list')
+
+            updated_count = 0
+            positions = Position.objects.all()
+            for pos in positions:
+                target_key = f"target_{pos.pk}"
+                order_key = f"order_{pos.pk}"
+                head_key = f"head_{pos.pk}"
+
+                changed = False
+                if target_key in request.POST:
+                    try:
+                        val = int(request.POST[target_key])
+                        if val >= 0 and val != pos.default_target_count:
+                            pos.default_target_count = val
+                            changed = True
+                    except ValueError:
+                        pass
+
+                if order_key in request.POST:
+                    try:
+                        order_val = int(request.POST[order_key])
+                        if order_val >= 0 and order_val != pos.display_order:
+                            pos.display_order = order_val
+                            changed = True
+                    except ValueError:
+                        pass
+
+                is_head_val = head_key in request.POST
+                if is_head_val != pos.is_head:
+                    pos.is_head = is_head_val
+                    changed = True
+
+                if changed:
+                    pos.save()
+                    updated_count += 1
+
+            messages.success(request, f"Updated standard counts and configuration for {updated_count} position(s).")
+            return redirect('employees:department_position_list')
+
+        elif action == 'restore_defaults':
+            if not has_module_permission(request.user, 'Employees', 'write'):
+                messages.error(request, "You do not have permission to restore defaults.")
+                return redirect('employees:department_position_list')
+
+            ensure_default_departments_and_positions(force=True)
+            messages.success(request, "Standard ranch departments and default baseline positions have been restored.")
+            return redirect('employees:department_position_list')
+
     departments = Department.objects.prefetch_related('positions').order_by('display_order', 'name')
     all_seasons = OperatingSeason.objects.all().order_by('-start_date')
-    
+    positions_qs = Position.objects.all()
+    total_standard_headcount = sum(p.default_target_count for p in positions_qs)
+
     return render(request, 'employees/department_position_list.html', {
         'departments': departments,
         'all_seasons': all_seasons,
-        'total_positions': Position.objects.count(),
+        'total_positions': positions_qs.count(),
         'total_departments': departments.count(),
+        'total_standard_headcount': total_standard_headcount,
     })
 
 

@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 from .models import Employee, PositionHistory, Interview, StaffSchedule, Department, Position, SeasonPositionTarget
 from apps.reservations.models import OperatingSeason
 
@@ -96,9 +97,33 @@ class PositionHistoryForm(forms.ModelForm):
         }
 
 class InterviewForm(forms.ModelForm):
+    schedule_start_date = forms.DateField(
+        required=False,
+        label="Schedule Start Date",
+        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'id': 'id_schedule_start_date'}),
+        help_text="Starting date for this staff member in the season schedule."
+    )
+    schedule_end_date = forms.DateField(
+        required=False,
+        label="Schedule End Date",
+        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date', 'id': 'id_schedule_end_date'}),
+        help_text="Ending date for this staff member in the season schedule."
+    )
+    schedule_season = forms.ModelChoiceField(
+        queryset=OperatingSeason.objects.all().order_by('-start_date'),
+        required=False,
+        empty_label="-- Select Season (Optional / For New Slot) --",
+        widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_schedule_season'}),
+        help_text="Season for creating a new staffing schedule slot."
+    )
+
     class Meta:
         model = Interview
-        fields = ['employee', 'candidate_name', 'candidate_email', 'candidate_phone', 'date', 'status', 'is_interviewing', 'offered_position', 'follow_up_reason', 'notes']
+        fields = [
+            'employee', 'candidate_name', 'candidate_email', 'candidate_phone',
+            'date', 'status', 'is_interviewing', 'offered_position',
+            'staff_schedule', 'follow_up_reason', 'notes'
+        ]
         widgets = {
             'employee': forms.Select(attrs={'class': 'form-select'}),
             'candidate_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Jane Doe'}),
@@ -107,7 +132,8 @@ class InterviewForm(forms.ModelForm):
             'date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
             'status': forms.Select(attrs={'class': 'form-select'}),
             'is_interviewing': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'offered_position': forms.TextInput(attrs={'class': 'form-control', 'list': 'positions-datalist'}),
+            'offered_position': forms.TextInput(attrs={'class': 'form-control', 'list': 'positions-datalist', 'placeholder': 'e.g. Wrangler, Lead Chef'}),
+            'staff_schedule': forms.Select(attrs={'class': 'form-select', 'id': 'id_staff_schedule'}),
             'follow_up_reason': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 5}),
         }
@@ -118,6 +144,36 @@ class InterviewForm(forms.ModelForm):
         self.fields['employee'].required = False
         self.fields['employee'].empty_label = "-- None (Candidate / Not Yet Hired) --"
         
+        # Populate staff schedule choices with available placeholders, tentative positions, or the currently linked schedule
+        sched_qs = StaffSchedule.objects.select_related('season', 'department').order_by('season__start_date', 'department__display_order', 'position')
+        current_sched_pk = getattr(self.instance.staff_schedule, 'pk', None) if (self.instance and self.instance.pk) else None
+        if current_sched_pk:
+            sched_qs = sched_qs.filter(
+                Q(is_placeholder=True) | Q(status=StaffSchedule.Status.UNCONFIRMED) | Q(status=StaffSchedule.Status.TENTATIVE) | Q(pk=current_sched_pk)
+            )
+        else:
+            sched_qs = sched_qs.filter(
+                Q(is_placeholder=True) | Q(status=StaffSchedule.Status.UNCONFIRMED) | Q(status=StaffSchedule.Status.TENTATIVE)
+            )
+
+        self.fields['staff_schedule'].queryset = sched_qs
+        self.fields['staff_schedule'].required = False
+        self.fields['staff_schedule'].empty_label = "-- None (Do Not Place in Staffing Schedule) --"
+        self.fields['staff_schedule'].label_from_instance = lambda obj: (
+            f"{obj.season.name if obj.season else 'No Season'} • "
+            f"{obj.department.name if obj.department else 'General'}: {obj.position} "
+            f"({obj.staff_name}) [{obj.get_status_display()}] — "
+            f"{obj.start_date.strftime('%b %d')} to {obj.end_date.strftime('%b %d, %Y')}"
+        )
+
+        # Prefill schedule dates and season if instance already has staff_schedule linked
+        if self.instance and self.instance.pk and self.instance.staff_schedule:
+            self.fields['staff_schedule'].initial = self.instance.staff_schedule
+            self.fields['schedule_start_date'].initial = self.instance.staff_schedule.start_date
+            self.fields['schedule_end_date'].initial = self.instance.staff_schedule.end_date
+            if self.instance.staff_schedule.season:
+                self.fields['schedule_season'].initial = self.instance.staff_schedule.season
+
         # If logging for a specific employee
         if self.target_employee:
             self.fields['employee'].initial = self.target_employee
@@ -137,8 +193,84 @@ class InterviewForm(forms.ModelForm):
         # If employee is selected, clear candidate name
         if employee:
             cleaned_data['candidate_name'] = ''
+
+        schedule_start_date = cleaned_data.get('schedule_start_date')
+        schedule_end_date = cleaned_data.get('schedule_end_date')
+        staff_schedule = cleaned_data.get('staff_schedule')
+
+        if schedule_start_date and schedule_end_date and schedule_start_date > schedule_end_date:
+            self.add_error('schedule_end_date', "Schedule end date cannot be earlier than start date.")
+
+        if staff_schedule:
+            if not schedule_start_date:
+                cleaned_data['schedule_start_date'] = staff_schedule.start_date
+            if not schedule_end_date:
+                cleaned_data['schedule_end_date'] = staff_schedule.end_date
+            if not cleaned_data.get('offered_position') and staff_schedule.position:
+                cleaned_data['offered_position'] = staff_schedule.position
             
         return cleaned_data
+
+    def save(self, commit=True):
+        interview = super().save(commit=False)
+        staff_schedule = self.cleaned_data.get('staff_schedule')
+        schedule_start_date = self.cleaned_data.get('schedule_start_date')
+        schedule_end_date = self.cleaned_data.get('schedule_end_date')
+        schedule_season = self.cleaned_data.get('schedule_season')
+        offered_pos = (self.cleaned_data.get('offered_position') or '').strip()
+
+        if staff_schedule:
+            schedule = staff_schedule
+            schedule.is_placeholder = False
+            if schedule_start_date:
+                schedule.start_date = schedule_start_date
+            if schedule_end_date:
+                schedule.end_date = schedule_end_date
+            if offered_pos:
+                schedule.position = offered_pos
+            
+            if not schedule.department and schedule.position:
+                pos_match = Position.objects.filter(title__iexact=schedule.position.strip()).first()
+                if pos_match and pos_match.department:
+                    schedule.department = pos_match.department
+
+            if interview.employee:
+                schedule.employee = interview.employee
+                schedule.placeholder_name = ''
+                schedule.status = StaffSchedule.Status.CONFIRMED
+            else:
+                schedule.employee = None
+                schedule.placeholder_name = interview.candidate_name or "Candidate"
+                schedule.status = StaffSchedule.Status.TENTATIVE
+
+            schedule.save()
+            interview.staff_schedule = schedule
+        elif schedule_start_date and schedule_end_date and (schedule_season or offered_pos):
+            dept = None
+            if offered_pos:
+                pos_match = Position.objects.filter(title__iexact=offered_pos).first()
+                if pos_match and pos_match.department:
+                    dept = pos_match.department
+            schedule = StaffSchedule.objects.create(
+                season=schedule_season,
+                department=dept,
+                position=offered_pos or "Staff Position",
+                employee=interview.employee if interview.employee else None,
+                placeholder_name="" if interview.employee else (interview.candidate_name or "Candidate"),
+                is_placeholder=False,
+                status=StaffSchedule.Status.CONFIRMED if interview.employee else StaffSchedule.Status.TENTATIVE,
+                start_date=schedule_start_date,
+                end_date=schedule_end_date,
+                notes=f"Created from interview on {interview.date}"
+            )
+            interview.staff_schedule = schedule
+        else:
+            interview.staff_schedule = None
+
+        if commit:
+            interview.save()
+            self.save_m2m()
+        return interview
 
 
 class StaffScheduleForm(forms.ModelForm):

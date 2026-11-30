@@ -42,6 +42,20 @@ Convert this interview into an active employee profile. The interview record and
             <span class="detail-value"><span class="badge badge-info">{{ interview.offered_position }}</span></span>
         </div>
         {% endif %}
+        {% if interview.staff_schedule %}
+        <div class="detail-row">
+            <span class="detail-label">Staffing Schedule</span>
+            <span class="detail-value">
+                <span class="badge" style="background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; font-weight: 700;">
+                    ⏳ Tentative Assignment: {{ interview.staff_schedule.position }}
+                </span>
+                <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">
+                    Season: {{ interview.staff_schedule.season.name|default:"General" }} &bull; Dates: {{ interview.staff_schedule.start_date|date:"M j, Y" }} &ndash; {{ interview.staff_schedule.end_date|date:"M j, Y" }}
+                    <span style="color: #059669; font-weight: 600;">(Will be automatically switched to Confirmed upon hiring)</span>
+                </div>
+            </span>
+        </div>
+        {% endif %}
         {% if interview.notes %}
         <div class="detail-row">
             <span class="detail-label">Interview Notes</span>

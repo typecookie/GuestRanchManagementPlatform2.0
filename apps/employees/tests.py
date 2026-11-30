@@ -123,6 +123,59 @@ class EmployeeInterviewTests(TestCase):
         self.assertContains(resp_search, "Sarah Connor")
         self.assertNotContains(resp_search, "John Wrangler")
 
+    def test_interview_offer_status_flow(self):
+        # Test creating interview in job_offered status, then updating through the flow:
+        # job_offered -> paperwork_request_sent -> offer_sent -> offer_accepted
+        url_create = reverse('employees:interview_create')
+        post_data = {
+            'candidate_name': 'Hiring Flow Candidate',
+            'candidate_email': 'hiring@example.com',
+            'candidate_phone': '555-4321',
+            'date': '2026-08-25',
+            'status': Interview.Status.JOB_OFFERED,
+            'offered_position': 'Ranch Hand',
+            'notes': 'Selected after interview.',
+        }
+        resp = self.client.post(url_create, data=post_data)
+        self.assertEqual(resp.status_code, 302)
+
+        interview = Interview.objects.get(candidate_name='Hiring Flow Candidate')
+        self.assertEqual(interview.status, Interview.Status.JOB_OFFERED)
+        self.assertEqual(interview.get_status_display(), 'Job Offered')
+
+        # Update to Paperwork Request Sent to Office
+        url_update = reverse('employees:interview_update', kwargs={'pk': interview.pk})
+        post_data['status'] = Interview.Status.PAPERWORK_REQUEST_SENT
+        resp = self.client.post(url_update, data=post_data)
+        self.assertEqual(resp.status_code, 302)
+        interview.refresh_from_db()
+        self.assertEqual(interview.status, 'paperwork_request_sent')
+        self.assertEqual(interview.get_status_display(), 'Paperwork Request Sent to Office')
+
+        # Update to Offer Sent
+        post_data['status'] = Interview.Status.OFFER_SENT
+        resp = self.client.post(url_update, data=post_data)
+        self.assertEqual(resp.status_code, 302)
+        interview.refresh_from_db()
+        self.assertEqual(interview.status, 'offer_sent')
+        self.assertEqual(interview.get_status_display(), 'Offer Sent')
+
+        # Update to Offer Accepted
+        post_data['status'] = Interview.Status.OFFER_ACCEPTED
+        resp = self.client.post(url_update, data=post_data)
+        self.assertEqual(resp.status_code, 302)
+        interview.refresh_from_db()
+        self.assertEqual(interview.status, 'offer_accepted')
+        self.assertEqual(interview.get_status_display(), 'Offer Accepted')
+
+        # Verify list view filter for the new statuses
+        url_list = reverse('employees:interview_list')
+        resp_list = self.client.get(url_list, {'status': 'offer_accepted'})
+        self.assertEqual(resp_list.status_code, 200)
+        self.assertContains(resp_list, 'Hiring Flow Candidate')
+        self.assertContains(resp_list, 'Offer Accepted')
+        self.assertContains(resp_list, 'Position: Ranch Hand')
+
     def test_create_candidate_interview(self):
         url = reverse('employees:interview_create')
         resp = self.client.get(url)
@@ -201,6 +254,115 @@ class EmployeeInterviewTests(TestCase):
         resp_again = self.client.get(url)
         self.assertEqual(resp_again.status_code, 302)
         self.assertEqual(resp_again.url, reverse('employees:employee_detail', kwargs={'pk': employee.pk}))
+
+    def test_job_offered_tentative_schedule_placement_and_hire_confirmation(self):
+        season = OperatingSeason.objects.create(
+            name="Summer 2026",
+            start_date=date(2026, 5, 1),
+            end_date=date(2026, 10, 31)
+        )
+        barn = Department.objects.create(name="Barn", display_order=1)
+        placeholder_schedule = StaffSchedule.objects.create(
+            season=season,
+            department=barn,
+            position="Wrangler",
+            placeholder_name="Placeholder Wrangler #1",
+            is_placeholder=True,
+            status=StaffSchedule.Status.UNCONFIRMED,
+            start_date=date(2026, 5, 1),
+            end_date=date(2026, 10, 31),
+        )
+
+        # Create candidate interview with Job Offered and select the placeholder schedule
+        url = reverse('employees:interview_create')
+        post_data = {
+            'candidate_name': 'Bill Hickok',
+            'candidate_email': 'bill@example.com',
+            'candidate_phone': '555-888-9999',
+            'date': '2026-04-10',
+            'status': Interview.Status.JOB_OFFERED,
+            'offered_position': 'Wrangler',
+            'staff_schedule': placeholder_schedule.pk,
+            'schedule_start_date': '2026-05-15',
+            'schedule_end_date': '2026-10-15',
+            'notes': 'Offered Wrangler position for summer season.',
+        }
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 302)
+
+        interview = Interview.objects.get(candidate_name='Bill Hickok')
+        self.assertEqual(interview.status, Interview.Status.JOB_OFFERED)
+        self.assertEqual(interview.offered_position, 'Wrangler')
+        self.assertEqual(interview.staff_schedule, placeholder_schedule)
+
+        # Check placeholder schedule was updated to tentative with candidate's name and dates
+        placeholder_schedule.refresh_from_db()
+        self.assertEqual(placeholder_schedule.status, StaffSchedule.Status.TENTATIVE)
+        self.assertFalse(placeholder_schedule.is_placeholder)
+        self.assertEqual(placeholder_schedule.placeholder_name, 'Bill Hickok')
+        self.assertIsNone(placeholder_schedule.employee)
+        self.assertEqual(placeholder_schedule.start_date, date(2026, 5, 15))
+        self.assertEqual(placeholder_schedule.end_date, date(2026, 10, 15))
+
+        # Now hire the candidate
+        hire_url = reverse('employees:hire_candidate', kwargs={'pk': interview.pk})
+        hire_data = {
+            'first_name': 'Bill',
+            'last_name': 'Hickok',
+            'current_position': 'Wrangler',
+            'status': 'active',
+            'performance_notes': 'Hired and confirmed on summer staff schedule.',
+        }
+        hire_resp = self.client.post(hire_url, data=hire_data)
+        self.assertEqual(hire_resp.status_code, 302)
+
+        employee = Employee.objects.get(first_name='Bill', last_name='Hickok')
+        interview.refresh_from_db()
+        self.assertEqual(interview.employee, employee)
+
+        # Check schedule was automatically switched to CONFIRMED and linked to employee
+        placeholder_schedule.refresh_from_db()
+        self.assertEqual(placeholder_schedule.status, StaffSchedule.Status.CONFIRMED)
+        self.assertEqual(placeholder_schedule.employee, employee)
+        self.assertEqual(placeholder_schedule.placeholder_name, '')
+        self.assertFalse(placeholder_schedule.is_placeholder)
+        self.assertEqual(placeholder_schedule.start_date, date(2026, 5, 15))
+        self.assertEqual(placeholder_schedule.end_date, date(2026, 10, 15))
+
+        # Check position history used the schedule starting date
+        history = PositionHistory.objects.filter(employee=employee, position='Wrangler').first()
+        self.assertIsNotNone(history)
+        self.assertEqual(history.start_date, date(2026, 5, 15))
+
+    def test_interview_create_new_tentative_schedule_slot(self):
+        season = OperatingSeason.objects.create(
+            name="Fall 2026",
+            start_date=date(2026, 9, 1),
+            end_date=date(2026, 11, 30)
+        )
+        url = reverse('employees:interview_create')
+        post_data = {
+            'candidate_name': 'Annie Oakley',
+            'candidate_email': 'annie@example.com',
+            'date': '2026-08-01',
+            'status': Interview.Status.OFFER_SENT,
+            'offered_position': 'Trail Guide',
+            'schedule_season': season.pk,
+            'schedule_start_date': '2026-09-01',
+            'schedule_end_date': '2026-11-15',
+            'notes': 'Offer sent for fall season.',
+        }
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 302)
+
+        interview = Interview.objects.get(candidate_name='Annie Oakley')
+        self.assertIsNotNone(interview.staff_schedule)
+        sched = interview.staff_schedule
+        self.assertEqual(sched.position, 'Trail Guide')
+        self.assertEqual(sched.placeholder_name, 'Annie Oakley')
+        self.assertEqual(sched.status, StaffSchedule.Status.TENTATIVE)
+        self.assertEqual(sched.start_date, date(2026, 9, 1))
+        self.assertEqual(sched.end_date, date(2026, 11, 15))
 
     def test_interview_update(self):
         url = reverse('employees:interview_update', kwargs={'pk': self.candidate_interview.pk})
@@ -733,6 +895,82 @@ class DepartmentPositionTests(TestCase):
         resp = self.client.post(reverse('employees:position_delete', kwargs={'pk': pos.pk}))
         self.assertEqual(resp.status_code, 302)
         self.assertFalse(Position.objects.filter(pk=pos.pk).exists())
+
+    def test_modify_standard_positions_and_counts_persistence(self):
+        ensure_default_departments_and_positions()
+        barn = Department.objects.get(name='Barn')
+        wrangler = Position.objects.get(department=barn, title='Wrangler')
+        
+        # Modify standard position target count from 10 to 14 and change title
+        resp = self.client.post(reverse('employees:position_update', kwargs={'pk': wrangler.pk}), {
+            'department': barn.pk,
+            'title': 'Senior Wrangler',
+            'is_head': False,
+            'default_target_count': 14,
+            'display_order': 25,
+            'description': 'Experienced trail rider.'
+        })
+        self.assertEqual(resp.status_code, 302)
+        wrangler.refresh_from_db()
+        self.assertEqual(wrangler.title, 'Senior Wrangler')
+        self.assertEqual(wrangler.default_target_count, 14)
+
+        # Delete a standard position (e.g. Corral Boss)
+        corral_boss = Position.objects.get(department=barn, title='Corral Boss')
+        corral_boss_pk = corral_boss.pk
+        resp = self.client.post(reverse('employees:position_delete', kwargs={'pk': corral_boss_pk}))
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(Position.objects.filter(pk=corral_boss_pk).exists())
+
+        # Calling ensure_default_departments_and_positions() should NOT resurrect Corral Boss or overwrite Senior Wrangler
+        ensure_default_departments_and_positions()
+        self.assertFalse(Position.objects.filter(department=barn, title='Corral Boss').exists())
+        wrangler.refresh_from_db()
+        self.assertEqual(wrangler.title, 'Senior Wrangler')
+        self.assertEqual(wrangler.default_target_count, 14)
+
+    def test_batch_save_standard_position_counts(self):
+        ensure_default_departments_and_positions()
+        barn = Department.objects.get(name='Barn')
+        head_wrangler = Position.objects.get(department=barn, title='Head Wrangler')
+        wrangler = Position.objects.get(department=barn, title='Wrangler')
+
+        # Post batch updates to department_position_list
+        post_data = {
+            'action': 'save_standard_counts',
+            f'target_{head_wrangler.pk}': '2',
+            f'order_{head_wrangler.pk}': '5',
+            f'head_{head_wrangler.pk}': 'on',
+            f'target_{wrangler.pk}': '15',
+            f'order_{wrangler.pk}': '20',
+            # head for wrangler is omitted -> False
+        }
+        resp = self.client.post(reverse('employees:department_position_list'), data=post_data)
+        self.assertEqual(resp.status_code, 302)
+
+        head_wrangler.refresh_from_db()
+        wrangler.refresh_from_db()
+
+        self.assertEqual(head_wrangler.default_target_count, 2)
+        self.assertEqual(head_wrangler.display_order, 5)
+        self.assertTrue(head_wrangler.is_head)
+
+        self.assertEqual(wrangler.default_target_count, 15)
+        self.assertEqual(wrangler.display_order, 20)
+        self.assertFalse(wrangler.is_head)
+
+    def test_restore_default_departments_and_positions(self):
+        ensure_default_departments_and_positions()
+        barn = Department.objects.get(name='Barn')
+        Position.objects.filter(department=barn, title='Corral Boss').delete()
+        self.assertFalse(Position.objects.filter(department=barn, title='Corral Boss').exists())
+
+        # Trigger restore defaults
+        resp = self.client.post(reverse('employees:department_position_list'), {'action': 'restore_defaults'})
+        self.assertEqual(resp.status_code, 302)
+
+        # Corral Boss should now be restored
+        self.assertTrue(Position.objects.filter(department=barn, title='Corral Boss').exists())
 
     def test_season_staffing_plan_sync_and_auto_fill(self):
         ensure_default_departments_and_positions()

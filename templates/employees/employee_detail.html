@@ -150,8 +150,8 @@ Position: {{ employee.current_position|default:"None" }} | Status: {{ employee.g
                                     </td>
                                     <td>
                                         {{ interview.notes|truncatechars:50 }}
-                                        {% if interview.status == 'job_offered' and interview.offered_position %}
-                                            <div class="text-muted small">Offer: {{ interview.offered_position }}</div>
+                                        {% if interview.offered_position %}
+                                            <div class="text-muted small">Position: {{ interview.offered_position }}</div>
                                         {% endif %}
                                         {% if interview.status == 'follow_up' and interview.follow_up_reason %}
                                             <div class="text-muted small">Reason: {{ interview.follow_up_reason }}</div>

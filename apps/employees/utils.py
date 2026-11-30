@@ -81,11 +81,22 @@ DEFAULT_DEPARTMENT_DATA = [
     },
 ]
 
-def ensure_default_departments_and_positions():
+def ensure_default_departments_and_positions(force=False):
     """
     Ensures standard ranch departments and baseline positions are populated in the database.
-    Idempotent and safe to run multiple times without overriding custom edits.
+    Only seeds initially if no departments exist in the database, or when force=True.
+    Idempotent and safe to run without overriding or recreating custom/modified positions once initialized.
     """
+    if not force and Department.objects.exists():
+        # Backfill department on any existing StaffSchedule without a department
+        for schedule in StaffSchedule.objects.filter(department__isnull=True):
+            if schedule.position:
+                matched_pos = Position.objects.filter(title__iexact=schedule.position.strip()).first()
+                if matched_pos and matched_pos.department:
+                    schedule.department = matched_pos.department
+                    schedule.save(update_fields=['department'])
+        return
+
     for dept_data in DEFAULT_DEPARTMENT_DATA:
         dept, created = Department.objects.get_or_create(
             name=dept_data['name'],

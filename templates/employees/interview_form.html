@@ -82,10 +82,56 @@
                 {% if form.is_interviewing.errors %}<div class="form-error">{{ form.is_interviewing.errors }}</div>{% endif %}
             </div>
 
-            <div class="form-field form-grid-full" id="offered-position-field" {% if form.status.value != 'job_offered' %}style="display:none;"{% endif %}>
+            <div class="form-field form-grid-full" id="offered-position-field" {% if form.status.value != 'job_offered' and form.status.value != 'paperwork_request_sent' and form.status.value != 'offer_sent' and form.status.value != 'offer_accepted' %}style="display:none;"{% endif %}>
                 <label for="{{ form.offered_position.id_for_label }}">Offered Position</label>
                 {{ form.offered_position }}
+                <div class="form-help">Target job position offered to the candidate (e.g. Wrangler, Lead Chef, Housekeeper).</div>
                 {% if form.offered_position.errors %}<div class="form-error">{{ form.offered_position.errors }}</div>{% endif %}
+            </div>
+
+            <!-- Staffing Schedule Tentative Placement Group -->
+            <div id="staff-schedule-group" class="form-grid-full" style="grid-column: span 2; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 1.25rem; margin-bottom: 0.75rem; {% if form.status.value != 'job_offered' and form.status.value != 'paperwork_request_sent' and form.status.value != 'offer_sent' and form.status.value != 'offer_accepted' %}display:none;{% endif %}">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 8px;">
+                    <div>
+                        <h4 style="margin: 0; font-size: 1rem; color: #1e293b; display: flex; align-items: center; gap: 8px;">
+                            <span>📅 Staffing Schedule Placement (Tentative)</span>
+                            <span class="badge" style="background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; font-size: 0.72rem;">Tentative on Offer &bull; Confirmed on Hire</span>
+                        </h4>
+                        <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">
+                            Select an existing placeholder position in the staffing schedule to replace it with this candidate and set their tentative operating dates.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
+                    <div class="form-field" style="grid-column: 1 / -1;">
+                        <label for="{{ form.staff_schedule.id_for_label }}">Select Placeholder Position to Fill</label>
+                        {{ form.staff_schedule }}
+                        <div class="form-help">Choose a placeholder / unconfirmed slot from your seasonal staffing plan to assign this candidate.</div>
+                        {% if form.staff_schedule.errors %}<div class="form-error">{{ form.staff_schedule.errors }}</div>{% endif %}
+                    </div>
+
+                    <div class="form-field">
+                        <label for="{{ form.schedule_start_date.id_for_label }}">Schedule Starting Date</label>
+                        {{ form.schedule_start_date }}
+                        <div class="form-help">Starting work date for this staff assignment.</div>
+                        {% if form.schedule_start_date.errors %}<div class="form-error">{{ form.schedule_start_date.errors }}</div>{% endif %}
+                    </div>
+
+                    <div class="form-field">
+                        <label for="{{ form.schedule_end_date.id_for_label }}">Schedule Ending Date</label>
+                        {{ form.schedule_end_date }}
+                        <div class="form-help">Ending work date for this staff assignment.</div>
+                        {% if form.schedule_end_date.errors %}<div class="form-error">{{ form.schedule_end_date.errors }}</div>{% endif %}
+                    </div>
+
+                    <div class="form-field">
+                        <label for="{{ form.schedule_season.id_for_label }}">Season (If Creating New Slot)</label>
+                        {{ form.schedule_season }}
+                        <div class="form-help">Optional: Select season if not choosing an existing placeholder.</div>
+                        {% if form.schedule_season.errors %}<div class="form-error">{{ form.schedule_season.errors }}</div>{% endif %}
+                    </div>
+                </div>
             </div>
 
             <div class="form-field form-grid-full" id="follow-up-reason-field" {% if form.status.value != 'follow_up' and form.status.value != 'promotion_follow_up' %}style="display:none;"{% endif %}>
@@ -128,15 +174,22 @@
     document.addEventListener('DOMContentLoaded', function() {
         const statusSelect = document.querySelector('select[name="status"]');
         const offerField = document.getElementById('offered-position-field');
+        const scheduleGroup = document.getElementById('staff-schedule-group');
         const followUpField = document.getElementById('follow-up-reason-field');
         const employeeSelect = document.querySelector('select[name="employee"]');
         const candidateGroup = document.getElementById('candidate-fields-group');
 
+        const offerStatuses = ['job_offered', 'paperwork_request_sent', 'offer_sent', 'offer_accepted'];
+
         function updateStatusFields() {
             if (!statusSelect) return;
             const val = statusSelect.value;
+            const isOffer = offerStatuses.includes(val);
             if (offerField) {
-                offerField.style.display = (val === 'job_offered') ? 'block' : 'none';
+                offerField.style.display = isOffer ? 'block' : 'none';
+            }
+            if (scheduleGroup) {
+                scheduleGroup.style.display = isOffer ? 'block' : 'none';
             }
             if (followUpField) {
                 followUpField.style.display = (val === 'follow_up' || val === 'promotion_follow_up') ? 'block' : 'none';
