@@ -75,19 +75,20 @@ textarea:focus-visible {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    width: 270px;
+    flex-shrink: 0;
+    width: 200px;
     height: 100vh;
     background: linear-gradient(180deg, #2f241d 0%, #211915 100%);
     color: #ffffff;
-    padding: 24px 18px;
+    padding: 20px 12px;
 }
 
 .sidebar-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px 28px;
-    font-size: 1.25rem;
+    gap: 8px;
+    padding: 8px 6px 24px;
+    font-size: 1.15rem;
     font-weight: 800;
     letter-spacing: 0.02em;
 }
@@ -123,9 +124,9 @@ textarea:focus-visible {
 .sidebar-link {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     min-height: 42px;
-    padding: 10px 14px;
+    padding: 8px 10px;
     border-radius: 12px;
     color: #f9efe2;
     text-decoration: none;
@@ -146,7 +147,7 @@ textarea:focus-visible {
 
 .sidebar-link-text {
     flex: 1;
-    font-size: 0.95rem;
+    font-size: 0.9rem;
 }
 
 .sidebar-link:hover,
@@ -254,6 +255,77 @@ textarea:focus-visible {
 .sidebar-version {
     color: rgba(249, 239, 226, 0.58);
     font-size: 0.85rem;
+}
+
+@media (min-width: 761px) {
+    .sidebar {
+        width: 100px;
+        overflow-y: auto;
+        padding: 16px 8px;
+    }
+
+    .sidebar > div,
+    .sidebar-footer {
+        flex-shrink: 0;
+    }
+
+    .sidebar-brand {
+        flex-direction: column;
+        gap: 4px;
+        padding: 4px 0 16px;
+        font-size: 0.78rem;
+        text-align: center;
+    }
+
+    .brand-icon {
+        width: 30px;
+        height: 30px;
+        font-size: 1.3rem;
+    }
+
+    .sidebar-brand .brand-text {
+        overflow-wrap: anywhere;
+    }
+
+    .sidebar-section-title {
+        padding: 0;
+        font-size: 0.58rem;
+        letter-spacing: 0.06em;
+        text-align: center;
+    }
+
+    .sidebar-link {
+        flex-direction: column;
+        justify-content: center;
+        gap: 5px;
+        min-height: 58px;
+        padding: 8px 4px;
+        text-align: center;
+    }
+
+    .sidebar-link-text {
+        flex: 0 1 auto;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        font-size: 0.7rem;
+        line-height: 1.15;
+    }
+
+    .sidebar-link:hover,
+    .sidebar-link:focus {
+        transform: translateY(-1px);
+    }
+
+    .sidebar-footer {
+        padding: 12px 2px 4px;
+        text-align: center;
+    }
+
+    .sidebar-version {
+        font-size: 0.65rem;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
 }
 
 .main-content {
@@ -1515,7 +1587,7 @@ button.badge:hover {
 .reservation-week-track {
     position: relative;
     height: 100%;
-    min-height: 92px;
+    min-height: 48px;
     border-radius: 16px;
     background:
         repeating-linear-gradient(
@@ -1530,9 +1602,9 @@ button.badge:hover {
 
 .reservation-week-track .booked-link {
     position: absolute;
-    top: 7px;
-    bottom: 7px;
-    min-height: 0;
+    top: 2px;
+    bottom: 2px;
+    min-height: 44px;
     overflow: hidden;
     z-index: 1;
 }
@@ -1542,7 +1614,7 @@ button.badge:hover {
 }
 
 .reservation-week-track .booked-link.is-partial {
-    padding: 8px;
+    padding: 4px;
 }
 
 .reservation-week-track .reservation-cell-name,
@@ -1653,11 +1725,11 @@ button.badge:hover {
     align-items: center;
     justify-content: center;
     height: 100%;
-    min-height: 84px;
+    min-height: 44px;
     border-radius: 16px;
     border: 1px dashed rgba(175, 160, 145, 0.5);
     background: rgba(245, 238, 228, 0.35);
-    padding: 8px;
+    padding: 4px;
     box-sizing: border-box;
 }
 
@@ -2092,19 +2164,21 @@ button.badge:hover {
     font-weight: 800;
 }
 
-.reservation-grid-cell {
-    height: 104px;
+.reservation-grid-table td.reservation-grid-cell {
+    height: 56px;
     background: rgba(255, 255, 255, 0.68);
+    padding: 4px 6px;
+    vertical-align: middle;
 }
 
 .reservation-grid-link {
     display: grid;
     align-content: center;
-    gap: 6px;
+    gap: 2px;
     height: 100%;
-    min-height: 84px;
-    border-radius: 16px;
-    padding: 12px;
+    min-height: 44px;
+    border-radius: 12px;
+    padding: 4px;
     text-decoration: none;
     transition:
         transform 0.16s ease,
@@ -2123,7 +2197,7 @@ button.badge:hover {
 }
 
 .reservation-grid-booked .booked-link {
-    min-height: 84px;
+    min-height: 44px;
 }
 
 .reservation-grid-available {
@@ -2147,17 +2221,17 @@ button.badge:hover {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 20px;
+    height: 20px;
     border: 1px solid currentColor;
     border-radius: 50%;
-    font-size: 1.2rem;
+    font-size: 1rem;
     font-weight: 900;
     line-height: 1;
 }
 
 .available-text {
-    font-size: 0.85rem;
+    font-size: 0.7rem;
     font-weight: 900;
     text-transform: uppercase;
 }
@@ -2168,25 +2242,27 @@ button.badge:hover {
 }
 
 .reservation-cell-name {
-    font-size: 0.95rem;
+    font-size: 0.72rem;
     font-weight: 900;
-    line-height: 1.2;
+    line-height: 1;
 }
 
 .reservation-cell-meta {
     display: inline-flex;
     width: fit-content;
     border-radius: 999px;
-    padding: 4px 8px;
+    padding: 1px 5px;
     background: rgba(255, 255, 255, 0.45);
-    font-size: 0.75rem;
+    font-size: 0.58rem;
+    line-height: 1;
     font-weight: 900;
 }
 
 .reservation-cell-dates {
     color: inherit;
-    font-size: 0.76rem;
+    font-size: 0.58rem;
     font-weight: 800;
+    line-height: 1;
     opacity: 0.82;
 }
 
@@ -2264,7 +2340,7 @@ button.badge:hover {
 .reservation-week-track {
     position: relative;
     height: 100%;
-    min-height: 84px;
+    min-height: 48px;
     border-radius: 16px;
     background:
         repeating-linear-gradient(
@@ -2279,14 +2355,14 @@ button.badge:hover {
 
 .reservation-week-track .booked-link {
     position: absolute;
-    top: 7px;
-    bottom: 7px;
-    min-height: 0;
+    top: 2px;
+    bottom: 2px;
+    min-height: 44px;
     overflow: hidden;
 }
 
 .reservation-week-track .booked-link.is-partial {
-    padding: 8px;
+    padding: 4px;
 }
 
 .reservation-week-track .reservation-cell-name {
