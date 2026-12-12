@@ -256,6 +256,7 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
                                                 <a
                                                     href="{% url 'reservations:reservation_detail' item.reservation.pk %}"
                                                     class="reservation-grid-link booked-link reservation-status-{{ item.reservation.status }} {% if item.position.is_partial %}is-partial{% endif %}"
+                                                    title="{{ item.reservation.reservation_name }} - {{ item.reservation.get_status_display }}{% if cell.is_closed %} - Off-Season{% endif %} ({{ item.assignment.arrival_date }} to {{ item.assignment.departure_date }})"
                                                     style="left: {{ item.position.left_percent }}%; width: {{ item.position.width_percent }}%;"
                                                 >
                                                     <span class="reservation-cell-name">
