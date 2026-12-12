@@ -259,7 +259,7 @@ textarea:focus-visible {
 
 @media (min-width: 761px) {
     .sidebar {
-        width: 100px;
+        width: 140px;
         overflow-y: auto;
         padding: 16px 8px;
     }
@@ -305,8 +305,7 @@ textarea:focus-visible {
 
     .sidebar-link-text {
         flex: 0 1 auto;
-        max-width: 100%;
-        overflow-wrap: anywhere;
+        white-space: nowrap;
         font-size: 0.7rem;
         line-height: 1.15;
     }
