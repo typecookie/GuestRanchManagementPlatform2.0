@@ -3,6 +3,8 @@
 
 {% block title %}Season Staffing Schedule | Guest Ranch Management{% endblock %}
 
+{% block main_content_class %}main-content--sticky-table-controls{% endblock %}
+
 {% block eyebrow %}Employee Management{% endblock %}
 
 {% block page_title %}Season Staffing Schedule{% endblock %}
@@ -146,19 +148,33 @@ Full-season staffing plan spanning from 2 weeks before ranch opening ({{ timelin
 
 <!-- Full Season Large Staffing Table -->
 {% if schedule_rows %}
-<div class="card" style="padding: 0; overflow: hidden; border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px;">
-    <div style="overflow-x: auto; width: 100%;">
-        <table class="table staffing-season-table" style="margin-bottom: 0; min-width: 1200px; border-collapse: separate; border-spacing: 0;">
+<div class="card synchronized-scroll-group" data-synchronized-scroll data-staffing-compact-view style="padding: 0; border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px;">
+    <div class="staffing-table-options">
+        <button type="button" class="button button-secondary" data-staffing-compact-toggle aria-label="Toggle hiding Staff Member and Dates &amp; Span columns" aria-pressed="false" hidden>
+            Hide Staff &amp; Dates
+        </button>
+    </div>
+    <div class="synchronized-scroll-controls" role="group" aria-label="Staffing schedule horizontal scrolling controls" hidden>
+        <button type="button" class="synchronized-scroll-step" data-scroll-step="-1" aria-label="Scroll staffing schedule left">←</button>
+        <label class="synchronized-scroll-position-label">
+            <span>Horizontal scroll</span>
+            <input class="synchronized-scroll-position" type="range" min="0" max="0" value="0" aria-label="Staffing schedule horizontal position" aria-controls="staffing-schedule-scroll">
+        </label>
+        <output class="synchronized-scroll-value" aria-hidden="true">0%</output>
+        <button type="button" class="synchronized-scroll-step" data-scroll-step="1" aria-label="Scroll staffing schedule right">→</button>
+    </div>
+    <div class="staffing-schedule-scroll synchronized-scroll-content" id="staffing-schedule-scroll" tabindex="0" role="region" aria-label="Season staffing schedule">
+        <table class="table staffing-season-table" style="margin-bottom: 0; border-collapse: separate; border-spacing: 0;">
             <thead>
                 <!-- Row 1: Position, Staff, Dates, and Month Groups -->
                 <tr style="background: var(--bg-surface-secondary, #f8fafc); border-bottom: 1px solid var(--border-color, #e2e8f0);">
-                    <th rowspan="2" style="position: sticky; left: 0; z-index: 10; background: #f8fafc; width: 170px; min-width: 170px; border-right: 1px solid var(--border-color, #e2e8f0); padding: 10px 12px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; color: #475569;">
+                    <th rowspan="2" class="staffing-sticky-position" style="z-index: 10; background: #f8fafc; border-right: 1px solid var(--border-color, #e2e8f0); padding: 10px 12px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; color: #475569;">
                         Position
                     </th>
-                    <th rowspan="2" style="position: sticky; left: 170px; z-index: 10; background: #f8fafc; width: 180px; min-width: 180px; border-right: 1px solid var(--border-color, #e2e8f0); padding: 10px 12px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; color: #475569;">
+                    <th rowspan="2" class="staffing-sticky-staff" style="z-index: 10; background: #f8fafc; border-right: 1px solid var(--border-color, #e2e8f0); padding: 10px 12px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; color: #475569;">
                         Staff Member
                     </th>
-                    <th rowspan="2" style="position: sticky; left: 350px; z-index: 10; background: #f8fafc; width: 160px; min-width: 160px; border-right: 2px solid #cbd5e1; padding: 10px 12px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; color: #475569;">
+                    <th rowspan="2" class="staffing-sticky-dates" style="z-index: 10; background: #f8fafc; border-right: 2px solid #cbd5e1; padding: 10px 12px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; color: #475569;">
                         Dates &amp; Span
                     </th>
                     {% for m in month_groups %}
@@ -166,7 +182,7 @@ Full-season staffing plan spanning from 2 weeks before ranch opening ({{ timelin
                             {{ m.name }}
                         </th>
                     {% endfor %}
-                    <th rowspan="2" style="width: 110px; min-width: 110px; text-align: right; padding: 10px 12px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; color: #475569;">
+                    <th rowspan="2" class="staffing-sticky-actions" style="width: 110px; min-width: 110px; text-align: right; padding: 10px 12px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; color: #475569;">
                         Actions
                     </th>
                 </tr>
@@ -192,7 +208,7 @@ Full-season staffing plan spanning from 2 weeks before ranch opening ({{ timelin
                 {% for row in schedule_rows %}
                 <tr style="border-bottom: 1px solid var(--border-color, #e2e8f0); transition: background-color 0.15s ease;">
                     <!-- Column 1: Position -->
-                    <td style="position: sticky; left: 0; z-index: 5; background: #ffffff; padding: 10px 12px; border-right: 1px solid var(--border-color, #e2e8f0); vertical-align: middle;">
+                    <td class="staffing-sticky-position" style="z-index: 5; background: #ffffff; padding: 10px 12px; border-right: 1px solid var(--border-color, #e2e8f0); vertical-align: middle;">
                         <div style="display: flex; flex-direction: column; gap: 2px;">
                             <strong style="color: var(--color-text, #0f172a); font-size: 0.9rem;">{{ row.position }}</strong>
                             {% if row.department_name %}
@@ -209,7 +225,7 @@ Full-season staffing plan spanning from 2 weeks before ranch opening ({{ timelin
                     </td>
 
                     <!-- Column 2: Staff Member / Linked Employee or Placeholder -->
-                    <td style="position: sticky; left: 170px; z-index: 5; background: #ffffff; padding: 10px 12px; border-right: 1px solid var(--border-color, #e2e8f0); vertical-align: middle;">
+                    <td class="staffing-sticky-staff" style="z-index: 5; background: #ffffff; padding: 10px 12px; border-right: 1px solid var(--border-color, #e2e8f0); vertical-align: middle;">
                         {% if row.schedule.employee %}
                             <div style="display: flex; flex-direction: column; gap: 3px;">
                                 <a href="{% url 'employees:employee_detail' row.schedule.employee.pk %}" style="font-weight: 700; {% if row.is_tentative %}color: #6d28d9;{% elif row.is_placeholder %}color: #b45309;{% else %}color: #1d4ed8;{% endif %} font-size: 0.88rem; text-decoration: none;">
@@ -259,7 +275,7 @@ Full-season staffing plan spanning from 2 weeks before ranch opening ({{ timelin
                     </td>
 
                     <!-- Column 3: Starting & Ending Dates across rows -->
-                    <td style="position: sticky; left: 350px; z-index: 5; background: #ffffff; padding: 10px 12px; border-right: 2px solid #cbd5e1; vertical-align: middle; font-size: 0.8rem; color: #334155;">
+                    <td class="staffing-sticky-dates" style="z-index: 5; background: #ffffff; padding: 10px 12px; border-right: 2px solid #cbd5e1; vertical-align: middle; font-size: 0.8rem; color: #334155;">
                         <div style="font-weight: 600;">
                             {{ row.start_date|date:"M j, Y" }}
                         </div>
@@ -297,7 +313,7 @@ Full-season staffing plan spanning from 2 weeks before ranch opening ({{ timelin
                     </td>
 
                     <!-- Column 5: Actions -->
-                    <td style="text-align: right; padding: 10px 12px; vertical-align: middle;">
+                    <td class="staffing-sticky-actions" style="text-align: right; padding: 10px 12px; vertical-align: middle;">
                         <div class="table-actions" style="display: flex; gap: 4px; justify-content: flex-end; align-items: center;">
                             {% if not row.schedule.employee and can_write %}
                                 <a href="{% url 'employees:staff_schedule_link_employee' row.schedule.pk %}" class="button button-small" style="background: #f59e0b; color: #ffffff; border: none; padding: 2px 8px; font-size: 0.75rem;" title="Link to Employee">

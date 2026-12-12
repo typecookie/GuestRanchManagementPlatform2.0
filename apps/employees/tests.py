@@ -579,11 +579,29 @@ class StaffScheduleTests(TestCase):
         self.assertEqual(resp.context['season_end'], self.season.end_date)
 
         # Verify page contents
+        self.assertContains(resp, 'class="main-content main-content--sticky-table-controls"')
+        self.assertContains(resp, 'aria-label="Staffing schedule horizontal position"')
+        self.assertContains(resp, 'data-scroll-step="1"')
+        self.assertContains(resp, 'type="range"')
+        self.assertContains(resp, 'class="staffing-sticky-staff"')
+        self.assertContains(resp, 'data-staffing-compact-view')
+        self.assertContains(resp, 'data-staffing-compact-toggle')
+        self.assertContains(resp, 'aria-label="Toggle hiding Staff Member and Dates &amp; Span columns"')
+        self.assertContains(resp, 'class="staffing-sticky-actions"')
         self.assertContains(resp, "Jake Dunne")
         self.assertContains(resp, "Lead Wrangler")
         self.assertContains(resp, "Confirmed Employee")
         self.assertContains(resp, "Line Cook Placeholder #1")
         self.assertContains(resp, "Placeholder / Unconfirmed")
+
+    def test_staffing_schedule_hides_compact_view_control_when_no_rows_exist(self):
+        StaffSchedule.objects.filter(season=self.season).delete()
+
+        response = self.client.get(reverse('employees:staffing_schedule'), {'season': self.season.pk})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No staffing schedule entries found")
+        self.assertNotContains(response, 'data-staffing-compact-toggle')
 
     def test_staffing_schedule_filters(self):
         url = reverse('employees:staffing_schedule')

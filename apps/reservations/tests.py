@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.admin.sites import site
 from apps.cabins.models import Cabin
 from apps.clients.models import Client, Household, HouseholdMember, TravelGroup, TravelGroupMember
-from apps.reservations.models import OperatingSeason, Reservation, ReservationFlight, ReservationGuest
+from apps.reservations.models import OperatingSeason, Reservation, ReservationCabin, ReservationFlight, ReservationGuest
 from apps.reservations.forms import OperatingSeasonForm, ReservationFlightForm, ReservationForm
 from apps.reservations.season_utils import (
     get_default_season_dates,
@@ -394,6 +394,55 @@ class OperatingDatesViewsTests(TestCase):
         self.assertGreater(len(response_jul.context["weeks"]), 0)
         self.assertContains(response_jul, "Open Month")
 
+    def test_reservation_grid_defaults_to_full_cross_year_season(self):
+        season = OperatingSeason.objects.create(
+            name="Winter Season 2026–2027",
+            start_date=date(2026, 11, 25),
+            end_date=date(2027, 2, 5),
+            is_active=True,
+        )
+        reservation = Reservation.objects.create(
+            reservation_name="Late Season Guest",
+            arrival_date=date(2027, 2, 1),
+            departure_date=date(2027, 2, 5),
+        )
+        ReservationCabin.objects.create(
+            reservation=reservation,
+            cabin=self.cabin,
+            arrival_date=reservation.arrival_date,
+            departure_date=reservation.departure_date,
+        )
+
+        grid_url = reverse("reservations:reservation_grid")
+        default_response = self.client.get(grid_url)
+        self.assertEqual(default_response.status_code, 200)
+        self.assertEqual(default_response.context["view_mode"], "season")
+        self.assertEqual(default_response.context["current_season"].pk, season.pk)
+
+        response = self.client.get(grid_url, {"season": season.pk})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["view_mode"], "season")
+        self.assertEqual(response.context["weeks"][0]["start"], date(2026, 11, 22))
+        self.assertEqual(response.context["weeks"][-1]["start"], date(2027, 1, 31))
+        self.assertEqual(response.context["weeks"][-1]["end"], date(2027, 2, 7))
+        self.assertIn("Late Season Guest", response.content.decode())
+        self.assertContains(response, f"?view=month&year=2027&month=1&season={season.pk}")
+
+        month_response = self.client.get(grid_url, {
+            "season": season.pk,
+            "year": 2027,
+            "month": 1,
+        })
+        self.assertEqual(month_response.status_code, 200)
+        self.assertEqual(month_response.context["view_mode"], "month")
+        self.assertEqual(len(month_response.context["weeks"]), 6)
+        self.assertContains(month_response, "Full Season")
+
+    def test_grid_pages_allow_sticky_horizontal_controls_to_follow_page_scroll(self):
+        response = self.client.get(reverse("reservations:reservation_grid"))
+        self.assertContains(response, 'class="main-content main-content--sticky-table-controls"')
+
     def test_season_utils_skip_closed_weeks(self):
         from .season_utils import get_next_open_week, get_previous_open_week, get_open_weeks_sequence
 
@@ -555,6 +604,10 @@ class OperatingDatesViewsTests(TestCase):
         grid_url = reverse("reservations:reservation_grid")
         response = self.client.get(f"{grid_url}?year=2026&month=7")
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'aria-label="Cabin availability table horizontal position"')
+        self.assertContains(response, 'data-scroll-step="-1"')
+        self.assertContains(response, 'type="range"')
+        self.assertContains(response, 'class="reservation-grid-scroll synchronized-scroll-content"')
 
         grid_cabins = [row["cabin"] for row in response.context["grid_rows"]]
         self.assertEqual(grid_cabins, [c_tiny, c_small, c_mid, c_large])

@@ -72,6 +72,28 @@ def get_month_sunday_weeks(year, month):
     return weeks
 
 
+def get_season_sunday_weeks(start_date, end_date):
+    days_since_sunday = (start_date.weekday() + 1) % 7
+    current_sunday = start_date - timedelta(days=days_since_sunday)
+    weeks = []
+
+    while current_sunday <= end_date:
+        week_end = current_sunday + timedelta(days=7)
+        open_status = is_week_open(current_sunday, week_end)
+        weeks.append(
+            {
+                "start": current_sunday,
+                "end": week_end,
+                "label": format_week_label(current_sunday, week_end),
+                "is_open": open_status,
+                "is_closed": not open_status,
+            }
+        )
+        current_sunday += timedelta(days=7)
+
+    return weeks
+
+
 def get_previous_month(year, month):
     if month == 1:
         return year - 1, 12
@@ -1020,7 +1042,20 @@ def reservation_grid(request):
     else:
         filter_closed = filter_closed_param.lower() not in ("false", "0", "no", "off")
 
-    weeks = get_month_sunday_weeks(year, month)
+    requested_view = request.GET.get("view", "").strip().lower()
+    if requested_view == "season":
+        view_mode = "season"
+    elif requested_view == "month" or "year" in request.GET or "month" in request.GET:
+        view_mode = "month"
+    else:
+        view_mode = "season"
+
+    if view_mode == "season" and target_season:
+        weeks = get_season_sunday_weeks(target_season.start_date, target_season.end_date)
+    else:
+        view_mode = "month"
+        weeks = get_month_sunday_weeks(year, month)
+
     if filter_closed:
         weeks = [w for w in weeks if w["is_open"]]
         previous_year, previous_month = get_previous_open_month(year, month)
@@ -1092,33 +1127,27 @@ def reservation_grid(request):
     active_seasons = get_active_operating_seasons()
     current_season = target_season
 
-    # Season months for quick navigation
-    if active_seasons.filter(start_date__year__lte=year, end_date__year__gte=year).exists():
-        year_seasons = active_seasons.filter(start_date__year__lte=year, end_date__year__gte=year)
-        month_set = set()
-        for s in year_seasons:
-            s_month = s.start_date.month if s.start_date.year == year else 1
-            e_month = s.end_date.month if s.end_date.year == year else 12
-            for m in range(s_month, e_month + 1):
-                month_set.add(m)
-        season_months = sorted(list(month_set))
-    else:
-        season_months = [6, 7, 8, 9]
-
-    season_nav_months = [
-        {
-            "month": m,
-            "name": calendar.month_abbr[m],
-            "full_name": calendar.month_name[m],
-            "is_current": m == month,
-        }
-        for m in season_months
-    ]
+    season_nav_months = []
+    if current_season:
+        nav_year = current_season.start_date.year
+        nav_month = current_season.start_date.month
+        while (nav_year, nav_month) <= (current_season.end_date.year, current_season.end_date.month):
+            season_nav_months.append(
+                {
+                    "year": nav_year,
+                    "month": nav_month,
+                    "name": calendar.month_abbr[nav_month],
+                    "full_name": f"{calendar.month_name[nav_month]} {nav_year}",
+                    "is_current": view_mode == "month" and nav_year == year and nav_month == month,
+                }
+            )
+            nav_year, nav_month = get_next_month_tuple(nav_year, nav_month)
 
     context = {
         "year": year,
         "month": month,
         "month_name": calendar.month_name[month],
+        "view_mode": view_mode,
         "weeks": weeks,
         "grid_rows": grid_rows,
         "can_reorder_cabins": has_module_permission(request.user, 'Reservations', 'write'),

@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Guest Ranch Management{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/main.css' %}">
+    <link rel="stylesheet" href="{% static 'css/main.css' %}?v=4">
 </head>
 <body>
     <div class="app-shell">
@@ -85,7 +85,7 @@
             </div>
         </aside>
 
-        <main class="main-content">
+        <main class="main-content {% block main_content_class %}{% endblock %}">
             <nav class="department-subnav" aria-label="Department sub-navigation">
                 <div class="department-badge">
                     <span class="department-badge-label">{{ active_department_label }}</span>
@@ -386,7 +386,7 @@
             </footer>
         </main>
     </div>
-        <script src="{% static 'js/main.js' %}"></script>
+        <script src="{% static 'js/main.js' %}?v=4"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

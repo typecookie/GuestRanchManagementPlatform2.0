@@ -4,7 +4,124 @@ document.addEventListener("DOMContentLoaded", function () {
     selects.forEach(function (select) {
         buildSearchableSelect(select);
     });
+
+    initializeStaffingCompactView();
+    initializeSynchronizedScrollbars();
 });
+
+function initializeStaffingCompactView() {
+    document.querySelectorAll("[data-staffing-compact-view]").forEach(function (group) {
+        const toggle = group.querySelector("[data-staffing-compact-toggle]");
+        const table = group.querySelector(".staffing-season-table");
+
+        if (!toggle || !table) {
+            return;
+        }
+
+        const storageKey = "staffing-schedule-compact-view-v2";
+        let isCompact = true;
+        try {
+            isCompact = window.localStorage.getItem(storageKey) !== "false";
+        } catch (error) {
+            // Continue with the default view when browser storage is unavailable.
+        }
+
+        function setCompactView(enabled) {
+            isCompact = enabled;
+            group.classList.toggle("staffing-compact-view", isCompact);
+            toggle.setAttribute("aria-pressed", String(isCompact));
+            toggle.textContent = isCompact ? "Show Staff & Dates" : "Hide Staff & Dates";
+
+            table.querySelectorAll(".staffing-sticky-actions").forEach(function (cell) {
+                const row = cell.parentElement;
+                const position = row.querySelector(".staffing-sticky-position");
+                if (!row || !position) {
+                    return;
+                }
+
+                if (isCompact) {
+                    position.after(cell);
+                } else {
+                    row.appendChild(cell);
+                }
+            });
+
+            try {
+                window.localStorage.setItem(storageKey, String(isCompact));
+            } catch (error) {
+                // The selected view remains active for this page when storage is unavailable.
+            }
+
+            window.requestAnimationFrame(function () {
+                if (typeof group.refreshSynchronizedScrollControls === "function") {
+                    group.refreshSynchronizedScrollControls();
+                }
+            });
+        }
+
+        setCompactView(isCompact);
+        toggle.hidden = false;
+        toggle.addEventListener("click", function () {
+            setCompactView(!isCompact);
+        });
+    });
+}
+
+function initializeSynchronizedScrollbars() {
+    document.querySelectorAll("[data-synchronized-scroll]").forEach(function (group) {
+        const controls = group.querySelector(".synchronized-scroll-controls");
+        const position = controls && controls.querySelector(".synchronized-scroll-position");
+        const value = controls && controls.querySelector(".synchronized-scroll-value");
+        const content = group.querySelector(".synchronized-scroll-content");
+
+        if (!controls || !position || !content) {
+            return;
+        }
+
+        function updateControls() {
+            const maxScroll = Math.max(0, content.scrollWidth - content.clientWidth);
+            controls.hidden = maxScroll <= 1;
+            position.max = String(Math.ceil(maxScroll));
+            position.value = String(Math.min(Math.round(content.scrollLeft), Math.ceil(maxScroll)));
+            if (value) {
+                value.value = `${maxScroll ? Math.round(content.scrollLeft / maxScroll * 100) : 0}%`;
+            }
+            controls.querySelectorAll("[data-scroll-step]").forEach(function (button) {
+                const direction = Number(button.dataset.scrollStep);
+                button.disabled = direction < 0 ? content.scrollLeft <= 1 : content.scrollLeft >= maxScroll - 1;
+            });
+        }
+
+        group.refreshSynchronizedScrollControls = updateControls;
+
+        position.addEventListener("input", function () {
+            content.scrollLeft = Number(position.value);
+        }, { passive: true });
+        controls.querySelectorAll("[data-scroll-step]").forEach(function (button) {
+            button.addEventListener("click", function () {
+                const direction = Number(button.dataset.scrollStep);
+                content.scrollBy({
+                    left: direction * Math.max(content.clientWidth * 0.8, 160),
+                    behavior: "smooth"
+                });
+            });
+        });
+        content.addEventListener("scroll", updateControls, { passive: true });
+
+        updateControls();
+        window.addEventListener("resize", updateControls);
+
+        if (typeof ResizeObserver !== "undefined") {
+            const resizeObserver = new ResizeObserver(updateControls);
+            group.synchronizedScrollObserver = resizeObserver;
+            resizeObserver.observe(content);
+            const table = content.querySelector("table");
+            if (table) {
+                resizeObserver.observe(table);
+            }
+        }
+    });
+}
 
 function buildSearchableSelect(select) {
     const wrapper = document.createElement("div");

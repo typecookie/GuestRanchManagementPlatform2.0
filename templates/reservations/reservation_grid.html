@@ -2,9 +2,11 @@
 
 {% block title %}Reservation Grid | Guest Ranch Management{% endblock %}
 
+{% block main_content_class %}main-content--sticky-table-controls{% endblock %}
+
 {% block eyebrow %}Booking Platform{% endblock %}
 
-{% block page_title %}{{ month_name }} {{ year }} Cabin Grid{% endblock %}
+{% block page_title %}{% if view_mode == "season" %}{{ current_season.name }}{% else %}{{ month_name }} {{ year }}{% endif %} Cabin Grid{% endblock %}
 
 {% block page_subtitle %}
 Sunday-to-Sunday cabin reservation board. Click an available cabin week to create a booking.
@@ -74,11 +76,13 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
                 </optgroup>
             {% endif %}
             {% if not categorized_seasons.current_and_upcoming and not categorized_seasons.prior_seasons %}
-                <option value="{% url 'reservations:reservation_grid' %}?year={{ today.year }}&month=6">Summer Season {{ today.year }} (Default)</option>
+                <option value="{% url 'reservations:reservation_grid' %}?season={{ current_season.pk }}" selected>{{ current_season.name }} (Default)</option>
             {% endif %}
         </select>
 
-        {% if is_month_open %}
+        {% if view_mode == "season" %}
+            <span class="badge badge-success" style="font-size: 0.75rem;">Full Season</span>
+        {% elif is_month_open %}
             <span class="badge badge-success" style="font-size: 0.75rem;">Open Month</span>
         {% else %}
             <span class="badge badge-warning" style="font-size: 0.75rem;">Off-Season Month</span>
@@ -90,9 +94,9 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
             <span style="font-size: 0.8rem; font-weight: 700; color: var(--color-muted); margin-right: 2px;">Season Months:</span>
             {% for item in season_nav_months %}
                 <a
-                    href="{% url 'reservations:reservation_grid' %}?year={{ year }}&month={{ item.month }}{% if current_season %}&season={{ current_season.pk }}{% endif %}{% if not filter_closed %}&filter_closed=false{% endif %}"
+                    href="{% url 'reservations:reservation_grid' %}?view=month&year={{ item.year }}&month={{ item.month }}{% if current_season %}&season={{ current_season.pk }}{% endif %}{% if not filter_closed %}&filter_closed=false{% endif %}"
                     class="season-month-pill {% if item.is_current %}is-active{% endif %}"
-                    title="{{ item.full_name }} {{ year }}"
+                    title="{{ item.full_name }}"
                 >
                     {{ item.name }}
                 </a>
@@ -100,12 +104,17 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
         </div>
 
         <div>
+            {% if view_mode == "month" and current_season %}
+                <a href="{% url 'reservations:reservation_grid' %}?view=season&season={{ current_season.pk }}{% if not filter_closed %}&filter_closed=false{% endif %}" class="button button-small button-secondary">
+                    Full Season
+                </a>
+            {% endif %}
             {% if filter_closed %}
-                <a href="{% url 'reservations:reservation_grid' %}?year={{ year }}&month={{ month }}{% if current_season %}&season={{ current_season.pk }}{% endif %}&filter_closed=false" class="button button-small button-secondary">
+                <a href="{% url 'reservations:reservation_grid' %}?view={{ view_mode }}{% if current_season %}&season={{ current_season.pk }}{% endif %}{% if view_mode == 'month' %}&year={{ year }}&month={{ month }}{% endif %}&filter_closed=false" class="button button-small button-secondary">
                     Show All Weeks
                 </a>
             {% else %}
-                <a href="{% url 'reservations:reservation_grid' %}?year={{ year }}&month={{ month }}{% if current_season %}&season={{ current_season.pk }}{% endif %}&filter_closed=true" class="button button-small button-secondary" title="Hide off-season / closed weeks from grid">
+                <a href="{% url 'reservations:reservation_grid' %}?view={{ view_mode }}{% if current_season %}&season={{ current_season.pk }}{% endif %}{% if view_mode == 'month' %}&year={{ year }}&month={{ month }}{% endif %}&filter_closed=true" class="button button-small button-secondary" title="Hide off-season / closed weeks from grid">
                     Filter Closed Weeks
                 </a>
             {% endif %}
@@ -116,19 +125,19 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
 <div class="reservation-board-header">
     <div class="reservation-board-nav">
         <a
-            href="{% url 'reservations:reservation_grid' %}?year={{ previous_year }}&month={{ previous_month }}{% if not filter_closed %}&filter_closed=false{% endif %}"
+            href="{% url 'reservations:reservation_grid' %}?view=month&year={{ previous_year }}&month={{ previous_month }}{% if current_season %}&season={{ current_season.pk }}{% endif %}{% if not filter_closed %}&filter_closed=false{% endif %}"
             class="button button-secondary"
         >
             ← Previous Month
         </a>
 
         <div class="reservation-board-title">
-            <strong>{{ month_name }} {{ year }}</strong>
-            <span>Cabin availability by Sunday week</span>
+            <strong>{% if view_mode == "season" %}{{ current_season.name }}{% else %}{{ month_name }} {{ year }}{% endif %}</strong>
+            <span>{% if view_mode == "season" %}Full season by Sunday week{% else %}Cabin availability by Sunday week{% endif %}</span>
         </div>
 
         <a
-            href="{% url 'reservations:reservation_grid' %}?year={{ next_year }}&month={{ next_month }}{% if not filter_closed %}&filter_closed=false{% endif %}"
+            href="{% url 'reservations:reservation_grid' %}?view=month&year={{ next_year }}&month={{ next_month }}{% if current_season %}&season={{ current_season.pk }}{% endif %}{% if not filter_closed %}&filter_closed=false{% endif %}"
             class="button button-secondary"
         >
             Next Month →
@@ -168,8 +177,17 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
     </div>
 </div>
 
-<div class="reservation-grid-card reservation-board">
-    <div class="reservation-grid-scroll">
+<div class="reservation-grid-card reservation-board synchronized-scroll-group" data-synchronized-scroll>
+    <div class="synchronized-scroll-controls" role="group" aria-label="Cabin availability table horizontal scrolling controls" hidden>
+        <button type="button" class="synchronized-scroll-step" data-scroll-step="-1" aria-label="Scroll cabin availability left">←</button>
+        <label class="synchronized-scroll-position-label">
+            <span>Horizontal scroll</span>
+            <input class="synchronized-scroll-position" type="range" min="0" max="0" value="0" aria-label="Cabin availability table horizontal position" aria-controls="reservation-grid-scroll">
+        </label>
+        <output class="synchronized-scroll-value" aria-hidden="true">0%</output>
+        <button type="button" class="synchronized-scroll-step" data-scroll-step="1" aria-label="Scroll cabin availability right">→</button>
+    </div>
+    <div class="reservation-grid-scroll synchronized-scroll-content" id="reservation-grid-scroll" tabindex="0" role="region" aria-label="Cabin availability table">
         <table class="reservation-grid-table">
             <thead>
                 <tr>
@@ -196,9 +214,9 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
                 {% if not weeks %}
                     <tr>
                         <td colspan="2" style="text-align: center; padding: 40px 20px;">
-                            <div style="font-size: 1.1rem; font-weight: 700; color: var(--color-text); margin-bottom: 6px;">All Weeks Closed in {{ month_name }} {{ year }}</div>
+                            <div style="font-size: 1.1rem; font-weight: 700; color: var(--color-text); margin-bottom: 6px;">All Weeks Closed in {% if view_mode == "season" %}{{ current_season.name }}{% else %}{{ month_name }} {{ year }}{% endif %}</div>
                             <div style="color: var(--color-muted); font-size: 0.9rem; margin-bottom: 16px;">The ranch is closed during this off-season month.</div>
-                            <a href="{% url 'reservations:reservation_grid' %}?year={{ year }}&month={{ month }}&filter_closed=false" class="button button-small button-secondary">
+                            <a href="{% url 'reservations:reservation_grid' %}?view={{ view_mode }}{% if current_season %}&season={{ current_season.pk }}{% endif %}{% if view_mode == 'month' %}&year={{ year }}&month={{ month }}{% endif %}&filter_closed=false" class="button button-small button-secondary">
                                 Show Closed / Off-Season Weeks
                             </a>
                         </td>

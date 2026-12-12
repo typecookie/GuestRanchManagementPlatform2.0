@@ -263,6 +263,10 @@ textarea:focus-visible {
     overflow-x: auto;
 }
 
+.main-content.main-content--sticky-table-controls {
+    overflow-x: visible;
+}
+
 .page-heading {
     max-width: 760px;
 }
@@ -1747,28 +1751,102 @@ button.badge:hover {
 }
 
 .reservation-grid-card {
-    overflow: hidden;
+    overflow: visible;
     background: linear-gradient(180deg, #ffffff 0%, #fbf7f0 100%);
     border: 1px solid var(--color-border);
     border-radius: 24px;
     box-shadow: var(--shadow-soft);
 }
 
+.synchronized-scroll-controls {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-border);
+    background: #f2e9dd;
+    box-shadow: 0 2px 6px rgba(47, 36, 29, 0.12);
+}
+
+.synchronized-scroll-controls[hidden] {
+    display: none;
+}
+
+.synchronized-scroll-step {
+    display: inline-flex;
+    flex: 0 0 36px;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 32px;
+    border: 1px solid #bca58b;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #4a3322;
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.synchronized-scroll-step:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.synchronized-scroll-position-label {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    color: #4a3322;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.synchronized-scroll-position {
+    flex: 1 1 auto;
+    min-width: 40px;
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: pointer;
+}
+
+.synchronized-scroll-value {
+    min-width: 3em;
+    color: #4a3322;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.synchronized-scroll-content:focus-visible {
+    outline: 3px solid rgba(155, 95, 45, 0.55);
+    outline-offset: -3px;
+}
+
 .reservation-grid-scroll {
     width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .reservation-grid-table {
-    width: 100%;
-    min-width: 1060px;
+    width: fit-content;
+    min-width: 760px;
+    table-layout: fixed;
     border-collapse: separate;
     border-spacing: 0;
 }
 
 .reservation-grid-table th,
 .reservation-grid-table td {
-    min-width: 190px;
+    width: 138px;
+    min-width: 138px;
+    max-width: 138px;
     border-bottom: 1px solid var(--color-border);
     border-right: 1px solid var(--color-border);
     padding: 10px;
@@ -1786,12 +1864,14 @@ button.badge:hover {
     border-right: 0;
 }
 
-.reservation-grid-cabin-header,
-.reservation-grid-cabin-name {
+.reservation-grid-table th.reservation-grid-cabin-header,
+.reservation-grid-table th.reservation-grid-cabin-name {
     position: sticky;
     left: 0;
     z-index: 2;
-    min-width: 190px;
+    width: 165px;
+    min-width: 165px;
+    max-width: 165px;
 }
 
 .reservation-grid-cabin-header {
@@ -1832,6 +1912,174 @@ button.badge:hover {
     gap: 4px;
     color: var(--color-text);
     text-decoration: none;
+}
+
+.staffing-schedule-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.staffing-table-options {
+    display: flex;
+    justify-content: flex-end;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-color, #e2e8f0);
+}
+
+.staffing-table-options [hidden] {
+    display: none;
+}
+
+.staffing-season-table {
+    width: max-content;
+    min-width: 100%;
+}
+
+.staffing-season-table .staffing-sticky-position,
+.staffing-season-table .staffing-sticky-staff,
+.staffing-season-table .staffing-sticky-dates {
+    position: sticky;
+    box-sizing: border-box;
+}
+
+.staffing-season-table .staffing-sticky-position {
+    left: 0;
+    width: 170px;
+    min-width: 170px;
+}
+
+.staffing-season-table .staffing-sticky-staff {
+    left: 170px;
+    width: 180px;
+    min-width: 180px;
+}
+
+.staffing-season-table .staffing-sticky-dates {
+    left: 350px;
+    width: 160px;
+    min-width: 160px;
+}
+
+.staffing-compact-view .staffing-season-table .staffing-sticky-staff,
+.staffing-compact-view .staffing-season-table .staffing-sticky-dates {
+    display: none;
+}
+
+.staffing-compact-view .staffing-season-table .staffing-sticky-position {
+    width: 145px;
+    min-width: 145px;
+}
+
+.staffing-compact-view .staffing-season-table .staffing-sticky-actions {
+    position: sticky;
+    left: 145px;
+    box-sizing: border-box;
+    width: 130px;
+    min-width: 130px;
+    background: #ffffff;
+    z-index: 5;
+}
+
+.staffing-compact-view .staffing-season-table thead .staffing-sticky-actions {
+    background: #f8fafc;
+    z-index: 10;
+}
+
+@media (max-width: 1400px) {
+    .staffing-season-table .staffing-sticky-position {
+        width: 135px;
+        min-width: 135px;
+    }
+
+    .staffing-season-table .staffing-sticky-staff {
+        left: 135px;
+        width: 150px;
+        min-width: 150px;
+    }
+
+    .staffing-season-table .staffing-sticky-dates {
+        left: 285px;
+        width: 145px;
+        min-width: 145px;
+    }
+
+    .staffing-compact-view .staffing-season-table .staffing-sticky-position {
+        width: 120px;
+        min-width: 120px;
+    }
+
+    .staffing-compact-view .staffing-season-table .staffing-sticky-actions {
+        left: 120px;
+    }
+}
+
+@media (max-width: 1200px) {
+    .reservation-grid-table {
+        min-width: 720px;
+    }
+
+    .reservation-grid-table th,
+    .reservation-grid-table td {
+        width: 130px;
+        min-width: 130px;
+        max-width: 130px;
+        padding: 8px;
+    }
+
+    .reservation-grid-table th.reservation-grid-cabin-header,
+    .reservation-grid-table th.reservation-grid-cabin-name {
+        width: 155px;
+        min-width: 155px;
+        max-width: 155px;
+    }
+}
+
+@media (max-width: 760px) {
+    .reservation-grid-table {
+        min-width: 650px;
+    }
+
+    .reservation-grid-table th,
+    .reservation-grid-table td {
+        width: 114px;
+        min-width: 114px;
+        max-width: 114px;
+    }
+
+    .reservation-grid-table th.reservation-grid-cabin-header,
+    .reservation-grid-table th.reservation-grid-cabin-name {
+        width: 135px;
+        min-width: 135px;
+        max-width: 135px;
+    }
+
+    .staffing-season-table .staffing-sticky-position {
+        width: 100px;
+        min-width: 100px;
+    }
+
+    .staffing-season-table .staffing-sticky-staff {
+        left: 100px;
+        width: 120px;
+        min-width: 120px;
+    }
+
+    .staffing-season-table .staffing-sticky-dates {
+        position: static;
+        left: auto;
+        width: 130px;
+        min-width: 130px;
+    }
+
+    .staffing-compact-view .staffing-season-table .staffing-sticky-position {
+        width: 90px;
+        min-width: 90px;
+    }
+
+    .staffing-compact-view .staffing-season-table .staffing-sticky-actions {
+        left: 90px;
+    }
 }
 
 .cabin-name-main {
