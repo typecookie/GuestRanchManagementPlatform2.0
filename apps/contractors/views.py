@@ -3,9 +3,10 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 from django.db.models import Q, Count
+from django.db.models.deletion import ProtectedError
 from apps.groups.decorators import module_permission_required
-from .models import Contractor
-from .forms import ContractorForm
+from .models import Contractor, Department
+from .forms import ContractorForm, DepartmentForm
 
 
 @login_required
@@ -79,6 +80,35 @@ def contractor_detail(request, pk):
 
 @login_required
 @module_permission_required('Distributors', 'write')
+def department_list(request):
+    form = DepartmentForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Department added successfully.')
+        return redirect('contractors:department_list')
+    return render(request, 'contractors/department_list.html', {
+        'form': form,
+        'departments': Department.objects.all(),
+    })
+
+
+@login_required
+@module_permission_required('Distributors', 'write')
+def department_edit(request, pk):
+    department = get_object_or_404(Department, pk=pk)
+    form = DepartmentForm(request.POST if request.method == 'POST' else None, instance=department)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Department updated successfully.')
+        return redirect('contractors:department_list')
+    return render(request, 'contractors/department_form.html', {
+        'form': form,
+        'department': department,
+    })
+
+
+@login_required
+@module_permission_required('Distributors', 'write')
 def contractor_create(request):
     if request.method == 'POST':
         form = ContractorForm(request.POST)
@@ -127,7 +157,11 @@ def contractor_delete(request, pk):
     contractor = get_object_or_404(Contractor, pk=pk)
     if request.method == 'POST':
         name = contractor.name
-        contractor.delete()
+        try:
+            contractor.delete()
+        except ProtectedError:
+            messages.error(request, 'This contractor cannot be deleted while farrier records are linked to it.')
+            return redirect('contractors:contractor_detail', pk=contractor.pk)
         messages.success(request, f'"{name}" was deleted.')
         return redirect('contractors:contractor_list')
 

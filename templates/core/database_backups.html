@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Database Backups{% endblock %}
+
+{% block content %}
+<h1>Database Backups</h1>
+<p>Backups contain the database and uploaded media. Keep a separate copy in a secure location.</p>
+<form method="post">
+    {% csrf_token %}
+    <button type="submit">Create backup</button>
+</form>
+<h2>Available server backups</h2>
+<ul>
+    {% for backup in backups %}<li>{{ backup.name }}</li>{% empty %}<li>No backups found.</li>{% endfor %}
+</ul>
+<h2>Restore a backup</h2>
+<p>Restore is an offline operation: stop all application workers and other database users first. Restoring replaces current database data; media in a ZIP is copied over existing files, not deleted.</p>
+<p>On the server, run <code>python manage.py restore_db --file /path/to/backup</code>, confirm the prompt, then restart the application. Check the output and verify the restored data. The command attempts a safety backup, but continues if that backup fails.</p>
+{% endblock %}

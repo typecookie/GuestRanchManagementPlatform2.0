@@ -1,6 +1,51 @@
 from django.contrib.auth.models import User, Permission
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
 from django.urls import reverse
+from django.core.management import call_command, CommandError
+from io import StringIO
+import tempfile
+import sqlite3
+import zipfile
+import gzip
+from pathlib import Path
+from unittest.mock import patch
+
+
+class DatabaseBackupWebTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username="backup_admin", password="password123")
+        self.user = User.objects.create_user(username="backup_user", password="password123", is_staff=True)
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.settings_override = override_settings(BASE_DIR=Path(self.temp_dir.name))
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+        self.url = reverse("core:database_backups")
+
+    def test_only_superusers_can_access_or_create_backups(self):
+        with patch("apps.core.views.call_command") as command:
+            self.assertEqual(self.client.post(self.url).status_code, 302)
+            self.client.force_login(self.user)
+            self.assertEqual(self.client.get(self.url).status_code, 302)
+            self.assertEqual(self.client.post(self.url).status_code, 302)
+            command.assert_not_called()
+
+    def test_page_and_backup_creation(self):
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(self.url), "Restore a backup")
+        with patch("apps.core.views.call_command") as command:
+            response = self.client.post(self.url, follow=True)
+        self.assertContains(response, "Backup created:")
+        self.assertEqual(command.call_args.args, ("backup_db",))
+        self.assertTrue(command.call_args.kwargs["include_media"])
+        self.assertEqual(Path(command.call_args.kwargs["output"]).parent, Path(self.temp_dir.name) / "backups")
+
+    def test_failure_is_reported(self):
+        self.client.force_login(self.admin)
+        with patch("apps.core.views.call_command", side_effect=OSError("failed")):
+            with self.assertLogs("apps.core.views", level="ERROR"):
+                response = self.client.post(self.url, follow=True)
+        self.assertContains(response, "Backup failed")
 
 
 class NavigationSystemTests(TestCase):
@@ -187,3 +232,115 @@ class DashboardRoutingAndOwnerPhotoSearchTests(TestCase):
 
         # Verify lightbox elements are present
         self.assertContains(response, "photoLightboxModal")
+
+
+class DatabaseBackupAndRestoreTests(TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.backup_dir = Path(self.temp_dir.name) / "backups"
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+        self.media_dir = Path(self.temp_dir.name) / "media"
+        self.media_dir.mkdir(parents=True, exist_ok=True)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_backup_db_default_sqlite(self):
+        out = StringIO()
+        call_command("backup_db", dest_dir=str(self.backup_dir), stdout=out)
+        output = out.getvalue()
+        self.assertIn("Database backup completed successfully!", output)
+
+        backup_files = list(self.backup_dir.glob("*.sqlite3"))
+        self.assertEqual(len(backup_files), 1)
+
+        # Verify integrity of the backup file
+        conn = sqlite3.connect(str(backup_files[0]))
+        cursor = conn.cursor()
+        cursor.execute("PRAGMA integrity_check;")
+        res = cursor.fetchone()
+        conn.close()
+        self.assertEqual(res[0], "ok")
+
+    def test_backup_db_compressed_gzip(self):
+        out = StringIO()
+        call_command("backup_db", dest_dir=str(self.backup_dir), compress=True, stdout=out)
+        output = out.getvalue()
+        self.assertIn("Database backup completed successfully!", output)
+
+        backup_files = list(self.backup_dir.glob("*.sqlite3.gz"))
+        self.assertEqual(len(backup_files), 1)
+
+        # Verify gzip file content is valid sqlite
+        decompressed_data = gzip.decompress(backup_files[0].read_bytes())
+        self.assertTrue(decompressed_data.startswith(b"SQLite format 3"))
+
+    def test_backup_db_json_format(self):
+        out = StringIO()
+        call_command("backup_db", dest_dir=str(self.backup_dir), format="json", stdout=out)
+        output = out.getvalue()
+        self.assertIn("Database backup completed successfully!", output)
+
+        backup_files = list(self.backup_dir.glob("*.json"))
+        self.assertEqual(len(backup_files), 1)
+        self.assertGreater(backup_files[0].stat().st_size, 0)
+
+    def test_backup_db_with_media(self):
+        with override_settings(MEDIA_ROOT=self.media_dir):
+            sample_file = self.media_dir / "sample.txt"
+            sample_file.write_text("Test media content")
+
+            out = StringIO()
+            call_command("backup_db", dest_dir=str(self.backup_dir), include_media=True, stdout=out)
+            output = out.getvalue()
+            self.assertIn("Database backup completed successfully!", output)
+
+            backup_files = list(self.backup_dir.glob("*.zip"))
+            self.assertEqual(len(backup_files), 1)
+
+            with zipfile.ZipFile(backup_files[0], "r") as z:
+                names = z.namelist()
+                self.assertIn("db.sqlite3", names)
+                self.assertTrue(any("sample.txt" in name for name in names))
+
+    def test_restore_db_list(self):
+        # Create a backup first
+        call_command("backup_db", dest_dir=str(self.backup_dir), stdout=StringIO())
+
+        out = StringIO()
+        call_command("restore_db", dir=str(self.backup_dir), list=True, stdout=out)
+        output = out.getvalue()
+        self.assertIn("Available backups in", output)
+        self.assertIn("db_backup_", output)
+
+    def test_restore_db_from_file_and_latest(self):
+        User.objects.create_user(username="initial_user", password="password123")
+
+        # Create backup
+        out_backup = StringIO()
+        call_command("backup_db", dest_dir=str(self.backup_dir), stdout=out_backup)
+        backup_files = list(self.backup_dir.glob("*.sqlite3"))
+        self.assertEqual(len(backup_files), 1)
+        backup_path = backup_files[0]
+
+        # Modify database state
+        User.objects.create_user(username="second_user", password="password123")
+        self.assertEqual(User.objects.filter(username="second_user").count(), 1)
+
+        # Restore from backup
+        out_restore = StringIO()
+        call_command("restore_db", file=str(backup_path), no_input=True, stdout=out_restore)
+        output = out_restore.getvalue()
+        self.assertIn("Database restore completed successfully!", output)
+
+        # Verify second_user is gone and initial_user remains
+        self.assertEqual(User.objects.filter(username="initial_user").count(), 1)
+        self.assertEqual(User.objects.filter(username="second_user").count(), 0)
+
+        # Verify safety backup was created
+        safety_backups = list(self.backup_dir.glob("pre_restore_safety_backup_*.sqlite3"))
+        self.assertEqual(len(safety_backups), 1)
+
+    def test_restore_db_invalid_file(self):
+        with self.assertRaises(CommandError):
+            call_command("restore_db", file="non_existent_file.sqlite3", no_input=True)

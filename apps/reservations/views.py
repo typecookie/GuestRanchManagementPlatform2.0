@@ -1,12 +1,15 @@
 import calendar
+import json
 from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from apps.groups.decorators import module_permission_required
+from apps.groups.utils import has_module_permission
 
 from apps.cabins.models import Cabin
 from apps.clients.forms import ClientForm
@@ -946,6 +949,34 @@ def reservation_guest_unassign_cabin(request, pk):
 
     return redirect("reservations:reservation_detail", pk=reservation.pk)
 
+def reorder_cabins(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required."}, status=401)
+    if not has_module_permission(request.user, 'Reservations', 'write'):
+        return JsonResponse({"error": "Permission denied."}, status=403)
+    if request.method != "POST":
+        response = JsonResponse({"error": "POST required."}, status=405)
+        response["Allow"] = "POST"
+        return response
+    try:
+        payload = json.loads(request.body)
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"error": "Invalid JSON."}, status=400)
+    ids = payload.get("cabin_ids") if isinstance(payload, dict) else None
+    if not isinstance(ids, list) or any(type(pk) is not int or pk <= 0 for pk in ids) or len(set(ids)) != len(ids):
+        return JsonResponse({"error": "cabin_ids must be a list of distinct positive integers."}, status=400)
+
+    with transaction.atomic():
+        cabins = list(Cabin.objects.select_for_update().filter(is_active=True).order_by("pk"))
+        if set(ids) != {cabin.pk for cabin in cabins}:
+            return JsonResponse({"error": "cabin_ids must contain every active cabin exactly once."}, status=400)
+        by_id = {cabin.pk: cabin for cabin in cabins}
+        for position, pk in enumerate(ids):
+            by_id[pk].grid_order = position
+        Cabin.objects.bulk_update(cabins, ["grid_order"])
+    return JsonResponse({"success": True})
+
+
 @module_permission_required('Reservations', 'read')
 def reservation_grid(request):
     today = date.today()
@@ -998,7 +1029,7 @@ def reservation_grid(request):
         previous_year, previous_month = get_previous_month_tuple(year, month)
         next_year, next_month = get_next_month_tuple(year, month)
 
-    cabins = Cabin.objects.filter(is_active=True).order_by("capacity", "sort_order", "name")
+    cabins = Cabin.objects.filter(is_active=True).order_by(F("grid_order").asc(nulls_last=True), "capacity", "sort_order", "name", "pk")
 
     month_start = weeks[0]["start"] if weeks else date(year, month, 1)
     month_end = weeks[-1]["end"] if weeks else date(year, month, calendar.monthrange(year, month)[1])
@@ -1090,6 +1121,7 @@ def reservation_grid(request):
         "month_name": calendar.month_name[month],
         "weeks": weeks,
         "grid_rows": grid_rows,
+        "can_reorder_cabins": has_module_permission(request.user, 'Reservations', 'write'),
         "previous_year": previous_year,
         "previous_month": previous_month,
         "next_year": next_year,

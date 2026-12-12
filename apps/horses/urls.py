@@ -11,6 +11,9 @@ urlpatterns = [
     path("<int:pk>/update/", views.horse_update, name="horse_update"),
     path("<int:pk>/delete/", views.horse_delete, name="horse_delete"),
     path("<int:pk>/update-pasture/", views.update_horse_pasture, name="update_horse_pasture"),
+    path("<int:horse_pk>/farrier/create/", views.farrier_record_create, name="farrier_record_create"),
+    path("farrier/<int:pk>/update/", views.farrier_record_update, name="farrier_record_update"),
+    path("farrier/<int:pk>/delete/", views.farrier_record_delete, name="farrier_record_delete"),
     
     # Pastures & Kanban Board
     path("pastures/", views.pasture_board, name="pasture_board"),

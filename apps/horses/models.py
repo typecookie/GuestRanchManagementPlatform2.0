@@ -189,3 +189,56 @@ class MedicalCareStep(models.Model):
 
     def __str__(self):
         return f"{self.date}: {self.description[:50]}"
+
+
+class FarrierRecord(models.Model):
+    class Classification(models.TextChoices):
+        TRIM = "trim", "Trim"
+        RESET = "reset", "Reset"
+        CORRECTIVE = "corrective", "Corrective"
+        OTHER_SPECIAL = "other_special", "Other / Special"
+        FULL_SET = "full_set", "Full Set"
+
+    horse = models.ForeignKey(Horse, on_delete=models.PROTECT, related_name='farrier_records')
+    date = models.DateField()
+    classification = models.CharField(max_length=20, choices=Classification.choices)
+    employee_farrier = models.ForeignKey(
+        'employees.Employee', on_delete=models.PROTECT, null=True, blank=True, related_name='farrier_records'
+    )
+    contractor_farrier = models.ForeignKey(
+        'contractors.Contractor', on_delete=models.PROTECT, null=True, blank=True, related_name='farrier_records'
+    )
+    notes = models.TextField(blank=True)
+    shoe_size = models.CharField(max_length=100, blank=True)
+    drugs = models.TextField(blank=True)
+    left_front_regular = models.BooleanField(default=False)
+    left_front_corrective = models.BooleanField(default=False)
+    right_front_regular = models.BooleanField(default=False)
+    right_front_corrective = models.BooleanField(default=False)
+    left_hind_regular = models.BooleanField(default=False)
+    left_hind_corrective = models.BooleanField(default=False)
+    right_hind_regular = models.BooleanField(default=False)
+    right_hind_corrective = models.BooleanField(default=False)
+    corrective_notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date', '-created_at', '-pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(employee_farrier__isnull=False, contractor_farrier__isnull=True)
+                    | models.Q(employee_farrier__isnull=True, contractor_farrier__isnull=False)
+                ),
+                name='farrier_record_exactly_one_farrier',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if (self.employee_farrier_id is None) == (self.contractor_farrier_id is None):
+            raise ValidationError("Select exactly one employee or contractor farrier.")
+
+    def __str__(self):
+        return f"{self.horse.name} - {self.get_classification_display()} ({self.date})"

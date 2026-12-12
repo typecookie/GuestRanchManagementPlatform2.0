@@ -8,6 +8,7 @@ app_name = "reservations"
 urlpatterns = [
     path("", views.reservation_list, name="reservation_list"),
     path("grid/", views.reservation_grid, name="reservation_grid"),
+    path("grid/reorder-cabins/", views.reorder_cabins, name="reorder_cabins"),
     path("new/", views.reservation_create, name="reservation_create"),
     path("operating-dates/", views.operating_dates_list, name="operating_dates_list"),
     path("operating-dates/new/", views.operating_season_create, name="operating_season_create"),

@@ -42,6 +42,10 @@
             <span style="font-size: 0.8rem; color: var(--color-muted); text-transform: uppercase; font-weight: 700; display: block;">Category</span>
             <span style="font-weight: 600;">{{ contractor.get_category_display }}</span>
         </div>
+        <div style="margin-bottom: 1rem;">
+            <span>Departments</span>
+            <div>{% for department in contractor.departments.all %}{{ department.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+        </div>
 
         {% if contractor.contact_name %}
         <div style="margin-bottom: 1rem;">

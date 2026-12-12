@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Edit Department | Guest Ranch Management{% endblock %}
+{% block page_title %}Edit Department{% endblock %}
+{% block content %}
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="button button-primary">Save Department</button>
+    <a href="{% url 'contractors:department_list' %}">Cancel</a>
+</form>
+{% endblock %}

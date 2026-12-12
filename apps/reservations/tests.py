@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from django.test import TestCase, Client as TestClient
 from django.urls import reverse
@@ -19,6 +20,80 @@ from apps.reservations.season_utils import (
 )
 
 User = get_user_model()
+
+
+class CabinGridReorderTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username="grid_admin", password="password")
+        self.client.force_login(self.admin)
+        self.small = Cabin.objects.create(name="Small", capacity=1)
+        self.large = Cabin.objects.create(name="Large", capacity=10)
+        self.inactive = Cabin.objects.create(name="Inactive", is_active=False)
+        self.url = reverse("reservations:reorder_cabins")
+
+    def post_order(self, payload):
+        return self.client.post(self.url, json.dumps(payload), content_type="application/json")
+
+    def grid_ids(self):
+        response = self.client.get(reverse("reservations:reservation_grid"))
+        self.assertEqual(response.status_code, 200)
+        return [row["cabin"].pk for row in response.context["grid_rows"]]
+
+    def test_order_persists_and_new_cabins_follow(self):
+        self.assertEqual(self.grid_ids(), [self.small.pk, self.large.pk])
+        response = self.post_order({"cabin_ids": [self.large.pk, self.small.pk]})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+        self.assertEqual(self.grid_ids(), [self.large.pk, self.small.pk])
+        new = Cabin.objects.create(name="New", capacity=1)
+        self.assertEqual(self.grid_ids(), [self.large.pk, self.small.pk, new.pk])
+
+    def test_invalid_orders_do_not_change_positions(self):
+        self.post_order({"cabin_ids": [self.large.pk, self.small.pk]})
+        for ids in ([self.small.pk], [self.small.pk, self.small.pk],
+                    [self.small.pk, self.inactive.pk], [self.small.pk, 999999],
+                    [self.small.pk, True], [self.small.pk, str(self.large.pk)], None):
+            with self.subTest(ids=ids):
+                response = self.post_order({"cabin_ids": ids})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("error", response.json())
+                self.assertEqual(self.grid_ids(), [self.large.pk, self.small.pk])
+        for body in ("{", "[]", "{}"):
+            response = self.client.post(self.url, body, content_type="application/json")
+            self.assertEqual(response.status_code, 400)
+
+    def test_permissions_and_method(self):
+        self.assertTrue(self.client.get(reverse("reservations:reservation_grid")).context["can_reorder_cabins"])
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        reader = User.objects.create_user(username="reader", password="password")
+        from django.contrib.auth.models import Permission
+        reader.user_permissions.add(*Permission.objects.filter(content_type__app_label="reservations", codename__in=["view_reservation", "view_operatingseason"]))
+        self.client.force_login(reader)
+        self.assertFalse(self.client.get(reverse("reservations:reservation_grid")).context["can_reorder_cabins"])
+        self.assertEqual(self.post_order({"cabin_ids": [self.small.pk, self.large.pk]}).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.post_order({"cabin_ids": [self.small.pk, self.large.pk]}).status_code, 401)
+
+    def test_reservations_writer_and_csrf(self):
+        from django.contrib.auth.models import Permission
+        writer = User.objects.create_user(username="writer", password="password")
+        writer.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="reservations",
+            codename__in=["view_reservation", "view_operatingseason", "change_reservation", "change_operatingseason"],
+        ))
+        self.client.force_login(writer)
+        self.assertTrue(self.client.get(reverse("reservations:reservation_grid")).context["can_reorder_cabins"])
+        self.assertEqual(self.post_order({"cabin_ids": [self.large.pk, self.small.pk]}).status_code, 200)
+        csrf_client = TestClient(enforce_csrf_checks=True)
+        csrf_client.force_login(writer)
+        response = csrf_client.post(self.url, json.dumps({"cabin_ids": [self.small.pk, self.large.pk]}), content_type="application/json")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.grid_ids(), [self.large.pk, self.small.pk])
+
+    def test_empty_active_set(self):
+        Cabin.objects.update(is_active=False)
+        self.assertEqual(self.post_order({"cabin_ids": []}).status_code, 200)
+        self.assertEqual(self.grid_ids(), [])
 
 
 class ReservationGuestYearsDisplayTests(TestCase):

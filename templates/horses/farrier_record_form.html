@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | Horses{% endblock %}
+{% block eyebrow %}Farrier History: {{ horse.name }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="form-card">
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div class="form-grid">
+            {% for field in form %}
+                {% if field.name == 'date' or field.name == 'classification' or field.name == 'employee_farrier' or field.name == 'contractor_farrier' or field.name == 'shoe_size' or field.name == 'drugs' or field.name == 'notes' or field.name == 'corrective_notes' %}
+                <div class="form-field">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<p class="help-text">{{ field.help_text }}</p>{% endif %}
+                    {{ field.errors }}
+                </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+        <p>Choose either a staff farrier or an outside contractor. For trim and reset, mark the regular boxes for the feet worked on. For corrective work, mark regular and corrective separately for each foot.</p>
+        <fieldset>
+            <legend>Feet worked on</legend>
+            <table class="data-table">
+                <thead><tr><th>Foot</th><th>Regular</th><th class="corrective-foot">Corrective</th></tr></thead>
+                <tbody>
+                    <tr><th>Front left</th><td>{{ form.left_front_regular }} <label for="{{ form.left_front_regular.id_for_label }}">Regular</label>{{ form.left_front_regular.errors }}</td><td class="corrective-foot">{{ form.left_front_corrective }} <label for="{{ form.left_front_corrective.id_for_label }}">Corrective</label>{{ form.left_front_corrective.errors }}</td></tr>
+                    <tr><th>Front right</th><td>{{ form.right_front_regular }} <label for="{{ form.right_front_regular.id_for_label }}">Regular</label>{{ form.right_front_regular.errors }}</td><td class="corrective-foot">{{ form.right_front_corrective }} <label for="{{ form.right_front_corrective.id_for_label }}">Corrective</label>{{ form.right_front_corrective.errors }}</td></tr>
+                    <tr><th>Hind left</th><td>{{ form.left_hind_regular }} <label for="{{ form.left_hind_regular.id_for_label }}">Regular</label>{{ form.left_hind_regular.errors }}</td><td class="corrective-foot">{{ form.left_hind_corrective }} <label for="{{ form.left_hind_corrective.id_for_label }}">Corrective</label>{{ form.left_hind_corrective.errors }}</td></tr>
+                    <tr><th>Hind right</th><td>{{ form.right_hind_regular }} <label for="{{ form.right_hind_regular.id_for_label }}">Regular</label>{{ form.right_hind_regular.errors }}</td><td class="corrective-foot">{{ form.right_hind_corrective }} <label for="{{ form.right_hind_corrective.id_for_label }}">Corrective</label>{{ form.right_hind_corrective.errors }}</td></tr>
+                </tbody>
+            </table>
+        </fieldset>
+        <div class="form-actions">
+            <button type="submit" class="button button-primary">Save Record</button>
+            <a href="{% url 'horses:horse_detail' horse.pk %}" class="button button-neutral">Cancel</a>
+        </div>
+    </form>
+</div>
+<script>
+    const classification = document.getElementById('{{ form.classification.id_for_label }}');
+    const correctiveFeet = document.querySelectorAll('.corrective-foot');
+    function updateCorrectiveFeet() {
+        correctiveFeet.forEach(cell => { cell.hidden = classification.value !== 'corrective'; });
+    }
+    classification.addEventListener('change', updateCorrectiveFeet);
+    updateCorrectiveFeet();
+</script>
+{% endblock %}

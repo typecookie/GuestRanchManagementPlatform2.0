@@ -1,5 +1,7 @@
 from django import forms
-from .models import Horse, Pasture, Saddle, SaddleMaintenanceLog, MedicalRecord, MedicalCareStep
+from django.db.models import Q
+from apps.contractors.models import Department
+from .models import Horse, Pasture, Saddle, SaddleMaintenanceLog, MedicalRecord, MedicalCareStep, FarrierRecord
 
 class PastureForm(forms.ModelForm):
     class Meta:
@@ -92,4 +94,32 @@ class MedicalCareStepForm(forms.ModelForm):
             'date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
             'description': forms.Textarea(attrs={'class': 'form-textarea', 'rows': 2, 'placeholder': 'What care was provided?'}),
             'status_update': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Improved, Stable, Needs observation'}),
+        }
+
+
+class FarrierRecordForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        eligible = Q(departments__code=Department.BARN)
+        if self.instance.pk and self.instance.contractor_farrier_id:
+            eligible |= Q(pk=self.instance.contractor_farrier_id)
+        self.fields['contractor_farrier'].queryset = self.fields['contractor_farrier'].queryset.filter(eligible).distinct()
+
+    class Meta:
+        model = FarrierRecord
+        fields = ['date', 'classification', 'employee_farrier', 'contractor_farrier',
+                  'shoe_size', 'drugs', 'notes', 'corrective_notes',
+                  'left_front_regular', 'left_front_corrective',
+                  'right_front_regular', 'right_front_corrective',
+                  'left_hind_regular', 'left_hind_corrective',
+                  'right_hind_regular', 'right_hind_corrective']
+        widgets = {
+            'date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'classification': forms.Select(attrs={'class': 'form-select'}),
+            'employee_farrier': forms.Select(attrs={'class': 'form-select'}),
+            'contractor_farrier': forms.Select(attrs={'class': 'form-select'}),
+            'shoe_size': forms.TextInput(attrs={'class': 'form-control'}),
+            'drugs': forms.Textarea(attrs={'class': 'form-textarea', 'rows': 2}),
+            'notes': forms.Textarea(attrs={'class': 'form-textarea', 'rows': 3}),
+            'corrective_notes': forms.Textarea(attrs={'class': 'form-textarea', 'rows': 3}),
         }

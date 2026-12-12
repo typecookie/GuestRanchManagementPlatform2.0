@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Departments | Guest Ranch Management{% endblock %}
+{% block page_title %}Departments{% endblock %}
+{% block content %}
+<a href="{% url 'contractors:contractor_list' %}">Back to distributors &amp; contractors</a>
+<ul>
+    {% for department in departments %}
+    <li>{{ department.name }} <a href="{% url 'contractors:department_edit' department.pk %}">Edit</a></li>
+    {% empty %}<li>No departments</li>{% endfor %}
+</ul>
+<h3>Add department</h3>
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="button button-primary">Add Department</button>
+</form>
+{% endblock %}

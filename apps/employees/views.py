@@ -5,6 +5,7 @@ from django.http import JsonResponse
 from datetime import date, timedelta
 from apps.groups.decorators import module_permission_required
 from apps.groups.utils import has_module_permission
+from apps.horses.models import FarrierRecord
 from .models import Employee, PositionHistory, Interview, StaffSchedule, Department, Position, SeasonPositionTarget
 from .forms import (
     EmployeeForm, PositionHistoryForm, InterviewForm,
@@ -48,12 +49,16 @@ def employee_detail(request, pk):
     position_history = employee.position_history.all()
     interviews = employee.interviews.all().order_by('-date')
     staff_schedules = employee.staff_schedules.all().order_by('-start_date')
+    farrier_records = None
+    if has_module_permission(request.user, 'Horses', 'read'):
+        farrier_records = FarrierRecord.objects.filter(employee_farrier=employee).select_related('horse').order_by('-date', '-pk')
     
     return render(request, 'employees/employee_detail.html', {
         'employee': employee,
         'position_history': position_history,
         'interviews': interviews,
         'staff_schedules': staff_schedules,
+        'farrier_records': farrier_records,
     })
 
 @login_required

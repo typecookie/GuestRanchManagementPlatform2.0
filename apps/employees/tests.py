@@ -3,6 +3,7 @@ from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
+from apps.horses.models import Horse, FarrierRecord
 from apps.employees.models import Employee, PositionHistory, Interview, StaffSchedule, Department, Position, SeasonPositionTarget
 from apps.employees.forms import InterviewForm, EmployeeForm, StaffScheduleForm, DepartmentForm, PositionForm, SeasonPositionTargetForm
 from apps.employees.utils import (
@@ -14,6 +15,38 @@ from apps.employees.utils import (
 from apps.reservations.models import OperatingSeason
 
 User = get_user_model()
+
+
+class EmployeeFarrierDetailTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_superuser(username='farrier-admin', password='password')
+        self.client.force_login(self.user)
+        self.employee = Employee.objects.create(first_name='Jane', last_name='Smith')
+        self.url = reverse('employees:employee_detail', args=[self.employee.pk])
+
+    def test_farrier_records_show_horse_date_and_classification(self):
+        horse = Horse.objects.create(name='Farrier Horse')
+        FarrierRecord.objects.create(horse=horse, employee_farrier=self.employee, date=date(2026, 8, 10), classification='trim')
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Farrier Horse')
+        self.assertContains(response, 'Aug. 10, 2026')
+        self.assertContains(response, 'Trim')
+        self.assertContains(response, reverse('horses:horse_detail', args=[horse.pk]))
+
+    def test_empty_farrier_records(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'No farrier records found.')
+
+    def test_horse_permission_required(self):
+        user = User.objects.create_user(username='employee-reader', password='password')
+        user.user_permissions.add(*Permission.objects.filter(content_type__app_label='employees', codename__in=['view_employee', 'view_positionhistory', 'view_interview']))
+        self.client.force_login(user)
+        horse = Horse.objects.create(name='Private Horse')
+        FarrierRecord.objects.create(horse=horse, employee_farrier=self.employee, date=date(2026, 8, 10), classification='trim')
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'Farrier Work')
+        self.assertNotContains(response, 'Private Horse')
 
 
 class EmployeeInterviewTests(TestCase):

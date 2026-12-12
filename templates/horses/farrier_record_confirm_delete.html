@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Delete Farrier Record{% endblock %}
+{% block page_title %}Delete Farrier Record{% endblock %}
+{% block content %}
+<div class="form-card">
+    <p>Delete the farrier record for {{ record.horse.name }} on {{ record.date }}?</p>
+    <form method="post">{% csrf_token %}
+        <button type="submit" class="button button-danger">Delete</button>
+        <a href="{% url 'horses:horse_detail' record.horse_id %}" class="button button-neutral">Cancel</a>
+    </form>
+</div>
+{% endblock %}

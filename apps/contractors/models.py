@@ -1,6 +1,19 @@
 from django.db import models
 
 
+class Department(models.Model):
+    BARN = 'barn'
+
+    name = models.CharField(max_length=100, unique=True)
+    code = models.SlugField(max_length=100, unique=True, null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
 class Contractor(models.Model):
     class Category(models.TextChoices):
         DISTRIBUTOR = "distributor", "Distributor"
@@ -10,6 +23,7 @@ class Contractor(models.Model):
         OTHER = "other", "Other"
 
     name = models.CharField(max_length=255, help_text="Business or contractor name")
+    departments = models.ManyToManyField(Department, blank=True, related_name='contractors')
     contact_name = models.CharField(max_length=255, blank=True, verbose_name="Contact Person", help_text="Primary sales rep or contact person")
     category = models.CharField(
         max_length=50,

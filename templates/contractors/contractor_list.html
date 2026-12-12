@@ -15,6 +15,7 @@ Manage beverage distributors, maintenance contractors, equipment suppliers, and 
 {% can_do user "Distributors" "write" as can_write %}
 {% if can_write %}
 <a href="{% url 'contractors:contractor_create' %}" class="button button-primary">+ Add Distributor / Contractor</a>
+<a href="{% url 'contractors:department_list' %}" class="button button-secondary">Manage Departments</a>
 {% endif %}
 {% endblock %}
 

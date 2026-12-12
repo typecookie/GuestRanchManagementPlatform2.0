@@ -20,6 +20,7 @@
 
 {% block content %}
 {% can_do user "Horses" "write" as can_write %}
+{% can_do user "Horses" "delete" as can_delete %}
 <div class="detail-layout">
     <section class="panel-stack">
         <div class="detail-card">
@@ -123,6 +124,25 @@
             </details>
         </div>
         {% endif %}
+
+        <div class="detail-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2>Farrier History</h2>
+                {% if can_write %}<a href="{% url 'horses:farrier_record_create' horse.pk %}" class="button button-small button-primary">Add Farrier Record</a>{% endif %}
+            </div>
+            {% for record in farrier_records %}
+            <div style="border-top: 1px solid var(--border-color); padding: 1rem 0;">
+                <strong>{{ record.date }} — {{ record.get_classification_display }}</strong>
+                <p>Farrier: {% if record.employee_farrier %}{{ record.employee_farrier }} (staff){% elif record.contractor_farrier %}{{ record.contractor_farrier }} (contractor){% else %}Not recorded{% endif %}<br>
+                Shoe size: {{ record.shoe_size|default:"—" }}<br>Drugs used: {{ record.drugs|default:"—" }}</p>
+                <p>Feet: {% if record.left_front_regular %}Front left (regular); {% endif %}{% if record.left_front_corrective %}Front left (corrective); {% endif %}{% if record.right_front_regular %}Front right (regular); {% endif %}{% if record.right_front_corrective %}Front right (corrective); {% endif %}{% if record.left_hind_regular %}Hind left (regular); {% endif %}{% if record.left_hind_corrective %}Hind left (corrective); {% endif %}{% if record.right_hind_regular %}Hind right (regular); {% endif %}{% if record.right_hind_corrective %}Hind right (corrective); {% endif %}</p>
+                {% if record.notes %}<p>Notes: {{ record.notes|linebreaksbr }}</p>{% endif %}
+                {% if record.corrective_notes %}<p>Corrective notes: {{ record.corrective_notes|linebreaksbr }}</p>{% endif %}
+                {% if can_write %}<a href="{% url 'horses:farrier_record_update' record.pk %}" class="button button-small button-secondary">Edit</a>{% endif %}
+                {% if can_delete %}<a href="{% url 'horses:farrier_record_delete' record.pk %}" class="button button-small button-danger">Delete</a>{% endif %}
+            </div>
+            {% empty %}<p class="text-muted">No farrier history recorded.</p>{% endfor %}
+        </div>
 
         <div class="detail-card">
             <h2>General Notes</h2>

@@ -4,11 +4,12 @@ from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models import Q
+from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Length
 from django.utils import timezone
 from apps.groups.decorators import module_permission_required
-from .models import Horse, Pasture, Saddle, SaddleMaintenanceLog, MedicalRecord, MedicalCareStep
-from .forms import HorseForm, PastureForm, SaddleForm, SaddleMaintenanceLogForm, MedicalRecordForm, MedicalCareStepForm
+from .models import Horse, Pasture, Saddle, SaddleMaintenanceLog, MedicalRecord, MedicalCareStep, FarrierRecord
+from .forms import HorseForm, PastureForm, SaddleForm, SaddleMaintenanceLogForm, MedicalRecordForm, MedicalCareStepForm, FarrierRecordForm
 
 @module_permission_required('Horses', 'read')
 def horse_list(request):
@@ -55,8 +56,44 @@ def horse_detail(request, pk):
     medical_records = horse.medical_records.all().prefetch_related('care_steps')
     return render(request, "horses/horse_detail.html", {
         'horse': horse,
-        'medical_records': medical_records
+        'medical_records': medical_records,
+        'farrier_records': FarrierRecord.objects.filter(horse=horse).select_related('employee_farrier', 'contractor_farrier'),
     })
+
+
+@module_permission_required('Horses', 'write')
+def farrier_record_create(request, horse_pk):
+    horse = get_object_or_404(Horse, pk=horse_pk)
+    form = FarrierRecordForm(request.POST or None, initial={'date': timezone.localdate()})
+    if request.method == 'POST' and form.is_valid():
+        record = form.save(commit=False)
+        record.horse = horse
+        record.save()
+        messages.success(request, 'Farrier record added.')
+        return redirect('horses:horse_detail', pk=horse.pk)
+    return render(request, 'horses/farrier_record_form.html', {'form': form, 'horse': horse, 'title': 'Add Farrier Record'})
+
+
+@module_permission_required('Horses', 'write')
+def farrier_record_update(request, pk):
+    record = get_object_or_404(FarrierRecord, pk=pk)
+    form = FarrierRecordForm(request.POST or None, instance=record)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Farrier record updated.')
+        return redirect('horses:horse_detail', pk=record.horse_id)
+    return render(request, 'horses/farrier_record_form.html', {'form': form, 'horse': record.horse, 'title': 'Edit Farrier Record'})
+
+
+@module_permission_required('Horses', 'delete')
+def farrier_record_delete(request, pk):
+    record = get_object_or_404(FarrierRecord, pk=pk)
+    if request.method == 'POST':
+        horse_pk = record.horse_id
+        record.delete()
+        messages.success(request, 'Farrier record deleted.')
+        return redirect('horses:horse_detail', pk=horse_pk)
+    return render(request, 'horses/farrier_record_confirm_delete.html', {'record': record})
 
 # Pasture Board & Management Views
 
@@ -257,7 +294,11 @@ def horse_delete(request, pk):
     horse = get_object_or_404(Horse, pk=pk)
     if request.method == 'POST':
         name = horse.name
-        horse.delete()
+        try:
+            horse.delete()
+        except ProtectedError:
+            messages.error(request, 'This horse cannot be removed while farrier records are linked to it.')
+            return redirect('horses:horse_detail', pk=horse.pk)
         messages.success(request, f"Horse '{name}' has been removed.")
         return redirect('horses:horse_list')
     

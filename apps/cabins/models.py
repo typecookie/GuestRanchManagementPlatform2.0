@@ -48,6 +48,7 @@ class Cabin(models.Model):
         default=0,
         help_text="Secondary display order in cabin lists and reservation grids after capacity.",
     )
+    grid_order = models.PositiveIntegerField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -93,6 +93,9 @@
 
                 <div class="department-links">
                     {% if active_department == 'admin' %}
+                        {% if user.is_superuser %}
+                        <a href="{% url 'core:database_backups' %}?dept=admin" class="subnav-link">Backups</a>
+                        {% endif %}
                         <a
                             href="{% url 'reservations:operating_dates_list' %}?dept=admin"
                             class="subnav-link {% if 'operating' in request.resolver_match.url_name %}is-active{% endif %}"

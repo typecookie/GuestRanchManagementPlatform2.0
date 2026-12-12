@@ -1,8 +1,41 @@
-from django.shortcuts import render
+import logging
+from pathlib import Path
+from uuid import uuid4
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import user_passes_test
+from django.core.management import call_command
+from django.shortcuts import redirect, render
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from apps.accounts.models import UserProfile
 from apps.clients.models import Client, Household, HouseholdMember, TravelGroup, TravelGroupMember
+
+
+@user_passes_test(lambda user: user.is_active and user.is_superuser)
+def database_backups(request):
+    backup_dir = Path(settings.BASE_DIR) / "backups"
+    if request.method == "POST":
+        filename = f"db_backup_{uuid4().hex}_with_media.zip"
+        try:
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            call_command("backup_db", output=str(backup_dir / filename), include_media=True)
+        except Exception:
+            messages.error(request, "Backup failed. Check the server logs for details.")
+            logging.getLogger(__name__).exception("Database backup failed")
+        else:
+            messages.success(request, f"Backup created: {filename}")
+        return redirect("core:database_backups")
+
+    backups = []
+    if backup_dir.is_dir():
+        backups = sorted(
+            (f for f in backup_dir.iterdir() if f.is_file() and not f.is_symlink()
+             and f.name.endswith((".sqlite3", ".sqlite3.gz", ".zip", ".json", ".json.gz"))),
+            key=lambda f: f.stat().st_mtime, reverse=True,
+        )
+    return render(request, "core/database_backups.html", {"backups": backups})
 
 
 def get_owner_photo_results(query=""):

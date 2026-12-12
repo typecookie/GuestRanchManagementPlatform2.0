@@ -17,6 +17,29 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
 {% endblock %}
 
 {% block content %}
+{% if can_reorder_cabins and grid_rows %}
+<div style="margin-bottom: 1rem;">
+    <button type="button" class="button button-secondary" id="cabin-order-toggle" aria-expanded="false" aria-controls="cabin-order-editor">Arrange cabin order</button>
+    <div id="cabin-order-editor" hidden>
+        <p>Drag cabins into the office's preferred order, or use the arrow buttons. This order is shared by everyone.</p>
+        <form id="cabin-order-form" data-url="{% url 'reservations:reorder_cabins' %}">
+            {% csrf_token %}
+            <ol id="cabin-order-list">
+                {% for row in grid_rows %}
+                <li draggable="true" data-cabin-id="{{ row.cabin.pk }}" style="padding: 0.3rem; cursor: grab;">
+                    <span aria-hidden="true">☰</span> {{ row.cabin.name }}
+                    <button type="button" class="button button-small button-secondary" data-move="up" aria-label="Move {{ row.cabin.name }} up">↑</button>
+                    <button type="button" class="button button-small button-secondary" data-move="down" aria-label="Move {{ row.cabin.name }} down">↓</button>
+                </li>
+                {% endfor %}
+            </ol>
+            <button type="submit" class="button button-primary">Save cabin order</button>
+            <button type="button" class="button button-secondary" id="cabin-order-cancel">Cancel</button>
+            <p id="cabin-order-status" role="status" aria-live="polite"></p>
+        </form>
+    </div>
+</div>
+{% endif %}
 <div class="season-grid-banner">
     <div class="season-banner-info" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
         <label for="grid-season-select" style="font-weight: 800; color: var(--color-text); font-size: 0.85rem; margin: 0; white-space: nowrap;">Operating Season:</label>
@@ -255,4 +278,70 @@ Sunday-to-Sunday cabin reservation board. Click an available cabin week to creat
         </table>
     </div>
 </div>
+{% if can_reorder_cabins and grid_rows %}
+<script>
+(() => {
+    const toggle = document.getElementById('cabin-order-toggle');
+    const editor = document.getElementById('cabin-order-editor');
+    const form = document.getElementById('cabin-order-form');
+    const list = document.getElementById('cabin-order-list');
+    const status = document.getElementById('cabin-order-status');
+    const original = Array.from(list.children);
+    let dragged = null;
+
+    toggle.addEventListener('click', () => {
+        editor.hidden = !editor.hidden;
+        toggle.setAttribute('aria-expanded', String(!editor.hidden));
+    });
+    document.getElementById('cabin-order-cancel').addEventListener('click', () => {
+        original.forEach(item => list.appendChild(item));
+        status.textContent = '';
+        editor.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+    });
+    list.addEventListener('click', event => {
+        const button = event.target.closest('button[data-move]');
+        if (!button) return;
+        const item = button.closest('li');
+        if (button.dataset.move === 'up' && item.previousElementSibling) {
+            list.insertBefore(item, item.previousElementSibling);
+        } else if (button.dataset.move === 'down' && item.nextElementSibling) {
+            list.insertBefore(item.nextElementSibling, item);
+        }
+        button.focus();
+    });
+    list.addEventListener('dragstart', event => {
+        dragged = event.target.closest('li');
+        if (dragged) event.dataTransfer.effectAllowed = 'move';
+    });
+    list.addEventListener('dragover', event => {
+        const target = event.target.closest('li');
+        if (!dragged || !target || target === dragged) return;
+        event.preventDefault();
+        const after = event.clientY > target.getBoundingClientRect().top + target.offsetHeight / 2;
+        list.insertBefore(dragged, after ? target.nextSibling : target);
+    });
+    list.addEventListener('drop', event => event.preventDefault());
+    list.addEventListener('dragend', () => { dragged = null; });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const save = form.querySelector('[type="submit"]');
+        save.disabled = true;
+        status.textContent = 'Saving…';
+        try {
+            const response = await fetch(form.dataset.url, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': form.querySelector('[name="csrfmiddlewaretoken"]').value},
+                body: JSON.stringify({cabin_ids: Array.from(list.children, item => Number(item.dataset.cabinId))})
+            });
+            if (!response.ok) throw new Error('Save failed');
+            window.location.reload();
+        } catch (error) {
+            status.textContent = 'Could not save the cabin order. Please refresh the page and try again.';
+            save.disabled = false;
+        }
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}
