@@ -157,7 +157,7 @@ def get_owner_photo_results(query=""):
                         "full_name": c.full_name,
                         "display_name": c.display_name,
                         "relationship": tg_m.get_role_display(),
-                        "is_primary": tg_m.is_primary_contact,
+                        "is_primary": c.id == tg.primary_contact_id,
                         "photo_url": c.photo.url if c.photo else "",
                         "has_photo": bool(c.photo),
                         "age": c.age,

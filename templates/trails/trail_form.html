@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}{{ form_title }} | Trails{% endblock %}
+
+{% block eyebrow %}Horse Trails{% endblock %}
+
+{% block page_title %}{{ form_title }}{% endblock %}
+
+{% block page_subtitle %}
+{{ form_subtitle }}
+{% endblock %}
+
+{% block page_actions %}
+{% if trail %}
+    <a href="{% url 'trails:trail_detail' trail.pk %}" class="button button-secondary">Cancel</a>
+{% else %}
+    <a href="{% url 'trails:trail_list' %}" class="button button-secondary">Cancel</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="form-card">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="form-alert">
+            {{ form.non_field_errors }}
+        </div>
+    {% endif %}
+
+    <div class="form-grid">
+        <div class="form-field form-grid-full">
+            <label for="{{ form.route_file.id_for_label }}">Route File{% if not trail %} *{% endif %}</label>
+            {{ form.route_file }}
+            <span class="text-muted" style="font-size: 0.85rem;">{{ form.route_file.help_text }}</span>
+            {% if trail and trail.source_filename %}
+                <span class="text-muted" style="font-size: 0.85rem;">Current file: {{ trail.source_filename }}</span>
+            {% endif %}
+            {% for error in form.route_file.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="form-field">
+            <label for="{{ form.name.id_for_label }}">Trail Name</label>
+            {{ form.name }}
+            <span class="text-muted" style="font-size: 0.85rem;">{{ form.name.help_text }}</span>
+            {% for error in form.name.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="form-field">
+            <label for="{{ form.status.id_for_label }}">Status</label>
+            {{ form.status }}
+            {% for error in form.status.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="form-field form-grid-full">
+            <label for="{{ form.status_note.id_for_label }}">Status / Closure Note</label>
+            {{ form.status_note }}
+            {% for error in form.status_note.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="form-field form-grid-full">
+            <label for="{{ form.description.id_for_label }}">Description</label>
+            {{ form.description }}
+            {% for error in form.description.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="form-field form-grid-full">
+            <label for="{{ form.notes.id_for_label }}">Notes</label>
+            {{ form.notes }}
+            {% for error in form.notes.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="form-actions">
+        {% if trail %}
+            <a href="{% url 'trails:trail_detail' trail.pk %}" class="button button-secondary">Cancel</a>
+        {% else %}
+            <a href="{% url 'trails:trail_list' %}" class="button button-secondary">Cancel</a>
+        {% endif %}
+
+        <button type="submit" class="button button-primary">{{ submit_label }}</button>
+    </div>
+</form>
+{% endblock %}

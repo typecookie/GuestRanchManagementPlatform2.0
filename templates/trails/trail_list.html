@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% load group_perms %}
+
+{% block title %}Trails | Guest Ranch Management{% endblock %}
+
+{% block extra_head %}{% include "trails/_map_assets.html" %}{% endblock %}
+
+{% block eyebrow %}Horse Trails{% endblock %}
+
+{% block page_title %}Trails{% endblock %}
+
+{% block page_subtitle %}
+Browse ranch horse trails, check open and closed status, and view routes on the map.
+{% endblock %}
+
+{% block page_actions %}
+{% can_do user "Trails" "write" as can_write %}
+{% if can_write %}
+<a href="{% url 'trails:trail_create' %}" class="button button-primary">Import Trail</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% can_do user "Trails" "write" as can_write %}
+<div class="stat-grid">
+    <div class="stat-card">
+        <span>Total Trails</span>
+        <strong>{{ total_trails }}</strong>
+    </div>
+
+    <div class="stat-card">
+        <span>Open</span>
+        <strong>{{ open_trails }}</strong>
+    </div>
+
+    <div class="stat-card">
+        <span>Open with Caution</span>
+        <strong>{{ caution_trails }}</strong>
+    </div>
+
+    <div class="stat-card">
+        <span>Closed</span>
+        <strong>{{ closed_trails }}</strong>
+    </div>
+</div>
+
+<div class="page-toolbar">
+    <div class="page-toolbar-main">
+        <form class="search-form" method="get">
+            <input
+                type="search"
+                name="q"
+                class="search-input"
+                placeholder="Search trails by name, description, or notes"
+                value="{{ search_query }}"
+            >
+
+            <select name="status" class="form-select">
+                <option value="">All trail statuses</option>
+                {% for value, label in status_choices %}
+                    <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <button type="submit" class="button button-secondary">Search</button>
+
+            {% if search_query or status_filter %}
+                <a href="{% url 'trails:trail_list' %}" class="button button-secondary">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="page-toolbar-actions">
+        {% if can_write %}
+        <a href="{% url 'trails:trail_create' %}" class="button button-primary">Import Trail</a>
+        {% endif %}
+    </div>
+</div>
+
+{% if trails %}
+    <div class="detail-card" style="margin-bottom: 1.5rem;">
+        {% include "trails/_map.html" with map_class="trail-map-large" %}
+    </div>
+
+    {% if show_staff %}
+    <div class="detail-card" style="margin-bottom: 1.5rem;">
+        {% include "trails/_staff_positions.html" %}
+    </div>
+    {% endif %}
+
+    <div class="table-card">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Trail</th>
+                        <th>Status</th>
+                        <th>Distance</th>
+                        <th>Elevation Gain</th>
+                        <th>Source</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for trail in trails %}
+                        <tr>
+                            <td>
+                                <strong><a href="{% url 'trails:trail_detail' trail.pk %}">{{ trail.name }}</a></strong>
+                                {% if trail.status_note %}
+                                    <div class="table-muted" style="font-size: 0.8rem;">{{ trail.status_note }}</div>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if trail.status == "open" %}
+                                    <span class="badge badge-success">{{ trail.get_status_display }}</span>
+                                {% elif trail.status == "caution" %}
+                                    <span class="badge badge-warning">{{ trail.get_status_display }}</span>
+                                {% else %}
+                                    <span class="badge badge-danger">{{ trail.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if trail.distance_m is not None %}
+                                    {{ trail.distance_miles|floatformat:2 }} mi
+                                {% else %}
+                                    <span class="table-muted">—</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if trail.has_elevation %}
+                                    +{{ trail.elevation_gain_m|floatformat:0 }} m
+                                {% else %}
+                                    <span class="table-muted">—</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if trail.source_format %}
+                                    <span class="badge badge-neutral">{{ trail.get_source_format_display }}</span>
+                                {% else %}
+                                    <span class="table-muted">—</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <div class="table-actions">
+                                    <a href="{% url 'trails:trail_detail' trail.pk %}" class="button button-small button-secondary">View</a>
+                                    {% if can_write %}
+                                    <a href="{% url 'trails:trail_update' trail.pk %}" class="button button-small button-primary">Edit</a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="empty-state">
+        <div class="empty-state-content">
+            <div class="empty-state-icon">🐎</div>
+
+            {% if search_query or status_filter %}
+                <h2>No trails found</h2>
+                <p>No trails matched your current search or filters.</p>
+                <a href="{% url 'trails:trail_list' %}" class="button button-secondary">Clear Search</a>
+            {% else %}
+                <h2>No trails yet</h2>
+                <p>Import a GPX, KML, or GeoJSON export from Gaia GPS, AllTrails, or onX to add the first trail.</p>
+                {% if can_write %}
+                <a href="{% url 'trails:trail_create' %}" class="button button-primary">Import First Trail</a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}{% if trails %}{% include "trails/_map_scripts.html" %}{% endif %}{% endblock %}

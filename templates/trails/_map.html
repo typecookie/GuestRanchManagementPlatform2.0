@@ -1,0 +1,32 @@
+{{ map_config|json_script:"trail-map-config" }}
+{{ map_data|json_script:"trail-map-data" }}
+{% if show_staff %}{{ staff_map_data|json_script:"trail-map-staff" }}{% endif %}
+
+<div class="trail-map-legend" aria-label="Trail status legend">
+    <span><span class="trail-map-legend-swatch" style="background: {{ map_config.statusColors.open }};"></span>Open</span>
+    <span><span class="trail-map-legend-swatch" style="background: {{ map_config.statusColors.caution }};"></span>Open with Caution</span>
+    <span><span class="trail-map-legend-swatch" style="background: {{ map_config.statusColors.closed }};"></span>Closed</span>
+</div>
+
+{% if show_staff %}
+<div class="trail-map-legend" aria-label="Staff position legend">
+    {% for label, color in staff_legend %}
+        <span><span class="trail-map-legend-dot" style="background: {{ color }};"></span>{{ label }}</span>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div
+    id="trail-map"
+    class="trail-map {{ map_class }}"
+    data-trail-map
+    data-config-id="trail-map-config"
+    data-data-id="trail-map-data"
+    {% if show_staff %}data-staff-id="trail-map-staff"{% endif %}
+    role="region"
+    aria-label="Trail map"
+></div>
+
+<div class="trail-map-attribution">
+    Map rendered with MapLibre GL JS. {{ map.attribution|safe }}
+</div>

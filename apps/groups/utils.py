@@ -24,6 +24,13 @@ MODULE_MAPPING = {
     'Vehicles': [
         ('vehicles', 'vehicle'),
     ],
+    'Trails': [
+        ('trails', 'trail'),
+    ],
+    'Staff Tracking': [
+        ('trails', 'stafftracker'),
+        ('trails', 'lateststafflocation'),
+    ],
     'Projects': [
         ('projects', 'project'),
         ('projects', 'projecthistory'),

@@ -1,0 +1,89 @@
+# Guest Ranch Trails: send staff Meshtastic positions from Home Assistant to Django.
+#
+# Install as a Home Assistant package (see README.md in this folder):
+#   1. Copy this file to /config/packages/guestranch_trails.yaml
+#   2. Add the two secrets below to /config/secrets.yaml
+#   3. Replace the example entity IDs in the automation trigger with your
+#      staff radios' device_tracker entities, then restart Home Assistant.
+#
+# Required secrets (/config/secrets.yaml):
+#   guestranch_location_api_url: "https://ranch.example.com/trails/api/locations/"
+#   guestranch_location_api_auth: "Bearer <same value as TRAILS_LOCATION_API_TOKEN>"
+#
+# Each entity ID listed below must also be registered in Django
+# (Admin -> Staff Trackers -> Device ID), e.g. "device_tracker.grace_radio".
+# Unregistered entities are rejected by Django with HTTP 403.
+
+rest_command:
+  guestranch_staff_location:
+    url: !secret guestranch_location_api_url
+    method: post
+    headers:
+      authorization: !secret guestranch_location_api_auth
+    content_type: "application/json"
+    timeout: 10
+    verify_ssl: true
+    payload: >-
+      {{ {
+        "device_id": device_id,
+        "latitude": latitude | float,
+        "longitude": longitude | float,
+        "altitude_m": (altitude_m | float if is_number(altitude_m | default(none)) else none),
+        "accuracy_m": (accuracy_m | float if is_number(accuracy_m | default(none)) else none),
+        "observed_at": observed_at
+      } | to_json }}
+
+automation:
+  - id: guestranch_send_staff_locations
+    alias: "Guest Ranch: send staff radio positions to Trails"
+    description: >-
+      Posts each new Meshtastic position of the listed staff radios to the
+      Guest Ranch Trails location API. Only real position changes are sent;
+      battery-only updates and restarts (unavailable -> available) are skipped
+      so old positions are never reported as fresh.
+    mode: queued
+    max: 25
+    triggers:
+      - trigger: state
+        entity_id:
+          # Replace with your staff radios (Developer Tools -> States, filter "device_tracker.").
+          - device_tracker.grace_radio
+          - device_tracker.wrangler_radio_2
+    conditions:
+      - condition: template
+        value_template: >-
+          {% set new = trigger.to_state %}
+          {% set old = trigger.from_state %}
+          {{ new is not none
+             and old is not none
+             and old.state not in ['unavailable', 'unknown']
+             and new.attributes.get('latitude') is number
+             and new.attributes.get('longitude') is number
+             and (old.attributes.get('latitude') != new.attributes.get('latitude')
+                  or old.attributes.get('longitude') != new.attributes.get('longitude')
+                  or old.attributes.get('altitude') != new.attributes.get('altitude')) }}
+    actions:
+      - action: rest_command.guestranch_staff_location
+        data:
+          device_id: "{{ trigger.entity_id }}"
+          latitude: "{{ trigger.to_state.attributes.latitude }}"
+          longitude: "{{ trigger.to_state.attributes.longitude }}"
+          altitude_m: "{{ trigger.to_state.attributes.get('altitude') }}"
+          # gps_accuracy comes from the channel's position precision; 0 means full/unknown.
+          accuracy_m: >-
+            {% set accuracy = trigger.to_state.attributes.get('gps_accuracy', 0) | float(0) %}
+            {{ accuracy if accuracy > 0 else none }}
+          # The integration doesn't expose the GPS fix time, so use when HA received it.
+          observed_at: "{{ trigger.to_state.last_updated.isoformat() }}"
+        response_variable: guestranch_response
+      - if:
+          - condition: template
+            value_template: "{{ guestranch_response.status != 200 }}"
+        then:
+          - action: system_log.write
+            data:
+              level: warning
+              logger: guestranch_trails
+              message: >-
+                Trails location API returned HTTP {{ guestranch_response.status }}
+                for {{ trigger.entity_id }}: {{ guestranch_response.content }}

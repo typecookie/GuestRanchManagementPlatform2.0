@@ -233,6 +233,68 @@ class DashboardRoutingAndOwnerPhotoSearchTests(TestCase):
         # Verify lightbox elements are present
         self.assertContains(response, "photoLightboxModal")
 
+    def test_owner_dashboard_direct_members_use_travel_group_primary_contact(self):
+        from apps.clients.models import Client as RanchClient, TravelGroup, TravelGroupMember
+
+        self.client.force_login(self.owner_user)
+
+        primary_contact = RanchClient.objects.create(first_name="Casey", last_name="Contact")
+        organizer = RanchClient.objects.create(first_name="Alex", last_name="Organizer")
+        no_contact_member = RanchClient.objects.create(first_name="Jordan", last_name="NoContact")
+
+        group_with_contact = TravelGroup.objects.create(
+            name="Contact Group", primary_contact=primary_contact
+        )
+        TravelGroupMember.objects.create(
+            travel_group=group_with_contact, client=primary_contact
+        )
+        TravelGroupMember.objects.create(
+            travel_group=group_with_contact,
+            client=organizer,
+            role=TravelGroupMember.Role.PRIMARY_ORGANIZER,
+        )
+
+        group_without_contact = TravelGroup.objects.create(name="No Contact Group")
+        TravelGroupMember.objects.create(
+            travel_group=group_without_contact, client=no_contact_member
+        )
+
+        preview_response = self.client.get(reverse("core:dashboard"))
+        self.assertEqual(preview_response.status_code, 200)
+        preview_groups = {
+            result["name"]: result for result in preview_response.context["recent_groups"]
+        }
+        contact_members = {
+            member["full_name"]: member
+            for member in preview_groups["Contact Group"]["direct_members"]
+        }
+        self.assertTrue(contact_members[primary_contact.full_name]["is_primary"])
+        self.assertFalse(contact_members[organizer.full_name]["is_primary"])
+        self.assertEqual(contact_members[organizer.full_name]["relationship"], "Primary Organizer")
+        self.assertFalse(
+            preview_groups["No Contact Group"]["direct_members"][0]["is_primary"]
+        )
+
+        for last_name, group_name, expected_primary in (
+            ("Contact", "Contact Group", True),
+            ("Organizer", "Contact Group", False),
+            ("NoContact", "No Contact Group", False),
+        ):
+            with self.subTest(last_name=last_name):
+                response = self.client.get(f"{reverse('core:dashboard')}?q={last_name}")
+                self.assertEqual(response.status_code, 200)
+                result = next(
+                    result
+                    for result in response.context["results"]
+                    if result["name"] == group_name
+                )
+                member = next(
+                    member
+                    for member in result["direct_members"]
+                    if member["full_name"].endswith(last_name)
+                )
+                self.assertEqual(member["is_primary"], expected_primary)
+
 
 class DatabaseBackupAndRestoreTests(TestCase):
     def setUp(self):

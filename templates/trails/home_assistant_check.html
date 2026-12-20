@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}Home Assistant Check | Trails{% endblock %}
+
+{% block eyebrow %}Staff Tracking{% endblock %}
+
+{% block page_title %}Home Assistant Connection Check{% endblock %}
+
+{% block page_subtitle %}
+Check whether Home Assistant is reachable and whether its staff radio positions are reaching Django.
+{% endblock %}
+
+{% block page_actions %}
+<a href="{% url 'trails:trail_list' %}" class="button button-secondary">Back to Trails</a>
+{% if can_configure %}
+<a href="{% url 'trails:home_assistant_settings' %}" class="button button-secondary">Connection settings</a>
+{% endif %}
+<a href="{% url 'trails:home_assistant_check' %}" class="button button-primary">Run check again</a>
+{% endblock %}
+
+{% block content %}
+<div class="detail-card" style="margin-bottom: 1.5rem;">
+    <h2>Home Assistant connection</h2>
+    <div class="detail-list">
+        <div class="detail-row">
+            <div class="detail-label">Configured URL</div>
+            <div class="detail-value">{{ home_assistant_url|default:"Not configured" }}</div>
+        </div>
+        <div class="detail-row">
+            <div class="detail-label">Settings from</div>
+            <div class="detail-value">
+                {% if settings_source == "web" %}Web interface{% elif settings_source == "environment" %}Server environment{% else %}Not configured{% endif %}
+            </div>
+        </div>
+        <div class="detail-row">
+            <div class="detail-label">Connection</div>
+            <div class="detail-value">
+                {% if connected %}
+                    <span class="badge badge-success">Connected</span>
+                {% else %}
+                    <span class="badge badge-danger">Not connected</span>
+                    <p class="text-muted mb-0" style="margin-top: 0.35rem;">{{ error }}</p>
+                {% endif %}
+            </div>
+        </div>
+        {% if connected %}
+        <div class="detail-row">
+            <div class="detail-label">Home Assistant version</div>
+            <div class="detail-value">{{ version|default:"Not reported" }}</div>
+        </div>
+        <div class="detail-row">
+            <div class="detail-label">Location</div>
+            <div class="detail-value">{{ location_name|default:"Not reported" }}</div>
+        </div>
+        {% endif %}
+    </div>
+    {% if not configured %}
+        <p class="text-muted" style="margin-top: 1rem;">
+            {% if can_configure %}
+                <a href="{% url 'trails:home_assistant_settings' %}">Enter the Home Assistant URL and token</a>, or add
+            {% else %}
+                Ask a Staff Tracking editor to enter the Home Assistant URL and token, or add
+            {% endif %}
+            <code>TRAILS_HOME_ASSISTANT_URL</code> and <code>TRAILS_HOME_ASSISTANT_TOKEN</code> to the Django server environment and restart the application.
+        </p>
+    {% endif %}
+</div>
+
+<div class="detail-card" style="margin-bottom: 1.5rem;">
+    <h2>Django position receiver</h2>
+    <div class="detail-list">
+        <div class="detail-row">
+            <div class="detail-label">API token</div>
+            <div class="detail-value">
+                {% if location_api_configured %}
+                    <span class="badge badge-success">Configured</span>
+                    {% if location_api_source == "web" %}
+                        <span class="text-muted">Web interface{% if location_api_token_hint %}; ends in {{ location_api_token_hint }}{% endif %}</span>
+                    {% else %}
+                        <span class="text-muted">Server environment</span>
+                    {% endif %}
+                {% else %}
+                    <span class="badge badge-danger">Not configured</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="detail-row">
+            <div class="detail-label">Receiver URL</div>
+            <div class="detail-value" style="overflow-wrap: anywhere;">{{ location_api_url }}</div>
+        </div>
+    </div>
+    <p class="text-muted">Home Assistant posts new radio positions to this URL:</p>
+    <pre style="white-space: pre-wrap; overflow-wrap: anywhere;"><code>{{ location_api_url }}</code></pre>
+    {% if location_api_loopback %}
+        <div class="form-alert">
+            This URL points to this computer only (loopback). Home Assistant will try to reach itself at
+            <code>127.0.0.1</code> or <code>localhost</code>, not this Django server. Set a LAN or public Django
+            base URL in receiver settings before copying the URL into Home Assistant.
+        </div>
+    {% endif %}
+    {% if can_configure %}
+        <a href="{% url 'trails:location_receiver_settings' %}" class="button button-secondary">Configure receiver</a>
+    {% endif %}
+</div>
+
+{% if connected %}
+<div class="detail-card" style="margin-bottom: 1.5rem;">
+    <h2>Registered staff radio comparison</h2>
+    {% if rows %}
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Staff / Entity</th>
+                    <th>Home Assistant</th>
+                    <th>Django latest</th>
+                    <th>Difference</th>
+                    <th>Check result</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr>
+                    <td>
+                        <strong>{{ row.tracker.employee.full_name }}</strong>
+                        <div class="table-muted" style="font-size: 0.8rem;">{{ row.entity_id }}</div>
+                    </td>
+                    <td>
+                        {% if row.home_assistant_state %}
+                            {{ row.home_assistant_state }}
+                        {% elif row.status == "not_in_ha" %}
+                            Not found
+                        {% else %}
+                            —
+                        {% endif %}
+                        {% if row.ha_latitude is not None %}
+                            <div class="table-muted" style="font-size: 0.8rem;">{{ row.ha_latitude|floatformat:6 }}, {{ row.ha_longitude|floatformat:6 }}</div>
+                        {% endif %}
+                        {% if row.ha_last_updated %}
+                            <div class="table-muted" style="font-size: 0.8rem;">Updated {{ row.ha_last_updated|timesince }} ago</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if row.django_location %}
+                            {{ row.django_location.latitude|floatformat:6 }}, {{ row.django_location.longitude|floatformat:6 }}
+                            <div class="table-muted" style="font-size: 0.8rem;">Received position {{ row.django_location.observed_at|timesince }} ago</div>
+                        {% else %}
+                            <span class="table-muted">No position received</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if row.distance_m is not None %}
+                            {{ row.distance_m|floatformat:1 }} m
+                        {% else %}
+                            <span class="table-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if row.status == "in_sync" %}
+                            <span class="badge badge-success">{{ row.status_label }}</span>
+                        {% elif row.status == "django_behind" or row.status == "not_received" %}
+                            <span class="badge badge-warning">{{ row.status_label }}</span>
+                        {% else %}
+                            <span class="badge badge-neutral">{{ row.status_label }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <p class="text-muted mb-0">No active staff trackers are registered in Django.</p>
+    {% endif %}
+</div>
+
+<div class="detail-card">
+    <h2>Unregistered Home Assistant trackers</h2>
+    {% if unregistered_entities %}
+        <p class="text-muted">These entities are present in Home Assistant but do not match a registered Staff Tracker device ID.</p>
+        <ul>
+            {% for entity_id in unregistered_entities %}<li><code>{{ entity_id }}</code></li>{% endfor %}
+        </ul>
+    {% else %}
+        <p class="text-muted mb-0">No unregistered <code>device_tracker</code> entities were found.</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

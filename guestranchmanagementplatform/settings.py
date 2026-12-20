@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.groups.apps.GroupsConfig",
     "apps.contractors.apps.ContractorsConfig",
     "apps.bar.apps.BarConfig",
+    "apps.trails.apps.TrailsConfig",
 ]
 
 MIDDLEWARE = [
@@ -144,6 +145,52 @@ STATICFILES_DIRS = [
 MEDIA_URL = "media/"
 
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Trails: limits for uploaded GPX/KML/GeoJSON route files.
+TRAILS_MAX_UPLOAD_BYTES = int(os.getenv("TRAILS_MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))
+TRAILS_MAX_ROUTE_POINTS = int(os.getenv("TRAILS_MAX_ROUTE_POINTS", "50000"))
+
+# Trails map: MapLibre GL JS renderer with a swappable vector-tile style.
+# OpenFreeMap is free (no API key, no SLA); point these at another provider
+# (e.g. a MapTiler style URL with key) without changing trail data.
+TRAILS_MAPLIBRE_JS_URL = os.getenv(
+    "TRAILS_MAPLIBRE_JS_URL", "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"
+)
+TRAILS_MAPLIBRE_CSS_URL = os.getenv(
+    "TRAILS_MAPLIBRE_CSS_URL", "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+)
+TRAILS_MAP_STYLE_URL = os.getenv(
+    "TRAILS_MAP_STYLE_URL", "https://tiles.openfreemap.org/styles/liberty"
+)
+TRAILS_MAP_ATTRIBUTION = os.getenv(
+    "TRAILS_MAP_ATTRIBUTION",
+    '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> '
+    '© <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> '
+    'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+)
+
+# Trails staff-location API used by Home Assistant (services/home_assistant/)
+# or the separate Meshtastic MQTT bridge.
+# Set TRAILS_LOCATION_API_TOKEN in the server environment (never in source control);
+# the API is disabled (HTTP 503) while it is empty.
+TRAILS_LOCATION_API_TOKEN = os.getenv("TRAILS_LOCATION_API_TOKEN", "")
+TRAILS_LOCATION_API_REQUIRE_HTTPS = os.getenv("TRAILS_LOCATION_API_REQUIRE_HTTPS", "False") == "True"
+TRAILS_LOCATION_MAX_AGE_SECONDS = int(os.getenv("TRAILS_LOCATION_MAX_AGE_SECONDS", "86400"))
+TRAILS_LOCATION_MAX_FUTURE_SECONDS = int(os.getenv("TRAILS_LOCATION_MAX_FUTURE_SECONDS", "300"))
+
+# Optional Home Assistant API access for the staff tracking diagnostic page.
+TRAILS_HOME_ASSISTANT_URL = os.getenv("TRAILS_HOME_ASSISTANT_URL", "").rstrip("/")
+TRAILS_HOME_ASSISTANT_TOKEN = os.getenv("TRAILS_HOME_ASSISTANT_TOKEN", "")
+TRAILS_HOME_ASSISTANT_VERIFY_SSL = os.getenv("TRAILS_HOME_ASSISTANT_VERIFY_SSL", "True").lower() in {
+    "1", "true", "yes", "on",
+}
+TRAILS_HOME_ASSISTANT_TIMEOUT_SECONDS = int(os.getenv("TRAILS_HOME_ASSISTANT_TIMEOUT_SECONDS", "5"))
+
+# Staff markers on trail maps: on/off-trail buffer, freshness window, and the
+# reported GPS error above which a fix is shown as low accuracy instead of classified.
+TRAILS_OFF_TRAIL_BUFFER_M = float(os.getenv("TRAILS_OFF_TRAIL_BUFFER_M", "50"))
+TRAILS_STAFF_STALE_SECONDS = int(os.getenv("TRAILS_STAFF_STALE_SECONDS", "900"))
+TRAILS_LOW_ACCURACY_M = float(os.getenv("TRAILS_LOW_ACCURACY_M", "100"))
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "core:dashboard"

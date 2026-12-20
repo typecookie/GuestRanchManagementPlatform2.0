@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Django Position Receiver | Trails{% endblock %}
+
+{% block eyebrow %}Staff Tracking{% endblock %}
+
+{% block page_title %}Django Position Receiver{% endblock %}
+
+{% block page_subtitle %}
+Set the address Home Assistant uses and manage the bearer token accepted by Django.
+{% endblock %}
+
+{% block page_actions %}
+<a href="{% url 'trails:home_assistant_check' %}" class="button button-secondary">Back to Home Assistant check</a>
+{% endblock %}
+
+{% block content %}
+<div class="detail-card" style="margin-bottom: 1.5rem;">
+    <h2>Receiver status</h2>
+    <p>
+        {% if token_source == "web" %}
+            <span class="badge badge-success">Web token active</span>
+            {% if saved.token_hint and not generated_token %}<span class="text-muted">Token ends in {{ saved.token_hint }}.</span>{% endif %}
+        {% elif token_source == "environment" %}
+            <span class="badge badge-neutral">Using server environment token</span>
+        {% else %}
+            <span class="badge badge-danger">No token configured</span>
+        {% endif %}
+    </p>
+    <p class="text-muted">The endpoint Home Assistant should call is:</p>
+    <pre style="white-space: pre-wrap; overflow-wrap: anywhere;"><code>{{ receiver_url }}</code></pre>
+    {% if location_api_loopback %}
+        <div class="form-alert">
+            The current address is a loopback address. Home Assistant cannot use <code>127.0.0.1</code> or
+            <code>localhost</code> to reach another computer; save the Django server's LAN or public base URL below.
+        </div>
+    {% endif %}
+</div>
+
+{% if generated_token %}
+<div class="detail-card" style="margin-bottom: 1.5rem;">
+    <h2>Copy this token now</h2>
+    <p>The plain token is shown only in this response and is not stored in the database. Copy these lines into Home Assistant's <code>secrets.yaml</code> now.</p>
+    <pre style="white-space: pre-wrap; overflow-wrap: anywhere;"><code>guestranch_location_api_url: "{{ receiver_url }}"</code></pre>
+    <pre style="white-space: pre-wrap; overflow-wrap: anywhere;"><code>guestranch_location_api_auth: "Bearer {{ generated_token }}"</code></pre>
+    <p class="text-muted mb-0">Leaving or refreshing this page will not reveal this token again. Generate a new one if you did not copy it.</p>
+</div>
+{% endif %}
+
+<form method="post" class="form-card" style="margin-bottom: 1.5rem;">
+    {% csrf_token %}
+    <h2>Public Django address</h2>
+    <div class="form-field">
+        <label for="{{ form.public_base_url.id_for_label }}">{{ form.public_base_url.label }}</label>
+        {{ form.public_base_url }}
+        <span class="text-muted" style="font-size: 0.85rem;">{{ form.public_base_url.help_text }}</span>
+        {% for error in form.public_base_url.errors %}<span class="form-error">{{ error }}</span>{% endfor %}
+    </div>
+    <p class="text-muted" style="font-size: 0.85rem;">Leave blank to use the current request's address. Do not enter <code>/trails/api/locations/</code>; the endpoint path is added automatically.</p>
+    <div class="form-actions">
+        <button type="submit" name="action" value="save_url" class="button button-primary">Save address</button>
+    </div>
+</form>
+
+<div class="detail-card" style="margin-bottom: 1.5rem;">
+    <h2>Generate or rotate API token</h2>
+    <p class="text-muted">Generating a token immediately invalidates the previous web token. The Home Assistant secret must be updated with the new token.</p>
+    <form method="post">
+        {% csrf_token %}
+        <button type="submit" name="action" value="generate" class="button button-primary" onclick="return confirm('Generate a new receiver token? This immediately invalidates the current web token.');">Generate new token</button>
+    </form>
+</div>
+
+{% if saved and saved.token_hash %}
+<form method="post" class="detail-card">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="remove_token">
+    <h2>Remove web token</h2>
+    <p class="text-muted">This switches authentication back to <code>TRAILS_LOCATION_API_TOKEN</code> from the server environment, if configured. Without an environment token, the API will be disabled.</p>
+    <button type="submit" class="button button-secondary" onclick="return confirm('Remove the web receiver token?');">Remove web token</button>
+</form>
+{% endif %}
+{% endblock %}

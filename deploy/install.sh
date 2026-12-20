@@ -95,4 +95,28 @@ ln -sf /etc/nginx/sites-available/guestranch /etc/nginx/sites-enabled
 nginx -t
 systemctl restart nginx
 
+# Optional: Meshtastic staff-location bridge (separate process, no DB access).
+# Enable with: sudo INSTALL_MESHTASTIC_BRIDGE=true ./install.sh
+if [ "${INSTALL_MESHTASTIC_BRIDGE:-false}" = "true" ]; then
+    echo "Setting up Meshtastic bridge..."
+    "$APP_DIR/venv/bin/pip" install -r services/meshtastic_bridge/requirements.txt
+
+    mkdir -p /etc/guestranch
+    if [ ! -f /etc/guestranch/meshtastic-bridge.env ]; then
+        cp services/meshtastic_bridge/meshtastic-bridge.env.example /etc/guestranch/meshtastic-bridge.env
+        echo "Edit /etc/guestranch/meshtastic-bridge.env with the broker and API token before starting the bridge."
+    fi
+    chown root:root /etc/guestranch/meshtastic-bridge.env
+    chmod 600 /etc/guestranch/meshtastic-bridge.env
+
+    cp deploy/meshtastic-bridge.service /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable meshtastic-bridge
+    if grep -q "change-me" /etc/guestranch/meshtastic-bridge.env; then
+        echo "Bridge not started: placeholder values remain in /etc/guestranch/meshtastic-bridge.env."
+    else
+        systemctl restart meshtastic-bridge
+    fi
+fi
+
 echo "Installation complete!"

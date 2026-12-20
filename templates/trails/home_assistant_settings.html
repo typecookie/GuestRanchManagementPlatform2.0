@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}Home Assistant Settings | Trails{% endblock %}
+
+{% block eyebrow %}Staff Tracking{% endblock %}
+
+{% block page_title %}Home Assistant Connection Settings{% endblock %}
+
+{% block page_subtitle %}
+Set how Django connects to Home Assistant for the connection check. Saving runs the check right away.
+{% endblock %}
+
+{% block page_actions %}
+<a href="{% url 'trails:home_assistant_check' %}" class="button button-secondary">Back to check</a>
+{% endblock %}
+
+{% block content %}
+<div class="detail-card" style="margin-bottom: 1.5rem;">
+    <h2>Current source</h2>
+    <p class="mb-0">
+        {% if settings_source == "web" %}
+            <span class="badge badge-success">Saved in the web interface</span>
+            {% if saved.updated_at %}
+                <span class="text-muted" style="font-size: 0.85rem;">
+                    Last changed {{ saved.updated_at|date:"M j, Y g:i A" }}{% if saved.updated_by %} by {{ saved.updated_by.get_username }}{% endif %}.
+                </span>
+            {% endif %}
+        {% elif settings_source == "environment" %}
+            <span class="badge badge-neutral">Server environment</span>
+            <span class="text-muted" style="font-size: 0.85rem;">Saving this form replaces the server environment settings.</span>
+        {% else %}
+            <span class="badge badge-danger">Not configured</span>
+        {% endif %}
+    </p>
+</div>
+
+<form method="post" class="form-card">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="form-alert">
+            {{ form.non_field_errors }}
+        </div>
+    {% endif %}
+
+    <div class="form-grid">
+        <div class="form-field form-grid-full">
+            <label for="{{ form.url.id_for_label }}">{{ form.url.label }} *</label>
+            {{ form.url }}
+            <span class="text-muted" style="font-size: 0.85rem;">{{ form.url.help_text }}</span>
+            {% for error in form.url.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="form-field form-grid-full">
+            <label for="{{ form.token.id_for_label }}">{{ form.token.label }}{% if not form.has_saved_token %} *{% endif %}</label>
+            {{ form.token }}
+            <span class="text-muted" style="font-size: 0.85rem;">{{ form.token.help_text }}</span>
+            {% for error in form.token.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="form-field">
+            <label for="{{ form.timeout_seconds.id_for_label }}">{{ form.timeout_seconds.label }}</label>
+            {{ form.timeout_seconds }}
+            <span class="text-muted" style="font-size: 0.85rem;">{{ form.timeout_seconds.help_text }}</span>
+            {% for error in form.timeout_seconds.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="form-field">
+            <label for="{{ form.verify_ssl.id_for_label }}">
+                {{ form.verify_ssl }} {{ form.verify_ssl.label }}
+            </label>
+            <span class="text-muted" style="font-size: 0.85rem;">{{ form.verify_ssl.help_text }}</span>
+            {% for error in form.verify_ssl.errors %}
+                <span class="form-error">{{ error }}</span>
+            {% endfor %}
+        </div>
+    </div>
+
+    <p class="text-muted" style="font-size: 0.85rem;">
+        The token is stored in the Django database and is never shown again after saving. Database backups include it,
+        so keep backups private. Use a dedicated Home Assistant user's token where possible.
+    </p>
+
+    <div class="form-actions">
+        <a href="{% url 'trails:home_assistant_check' %}" class="button button-secondary">Cancel</a>
+        <button type="submit" class="button button-primary">Save and run check</button>
+    </div>
+</form>
+
+{% if saved %}
+<form method="post" class="detail-card" style="margin-top: 1.5rem;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="remove">
+    <h2>Remove saved settings</h2>
+    <p class="text-muted">
+        Deletes the saved URL and token. The check then uses <code>TRAILS_HOME_ASSISTANT_URL</code> and
+        <code>TRAILS_HOME_ASSISTANT_TOKEN</code> from the server environment, if they are set.
+    </p>
+    <button type="submit" class="button button-secondary" onclick="return confirm('Remove the saved Home Assistant URL and token?');">Remove saved settings</button>
+</form>
+{% endif %}
+{% endblock %}

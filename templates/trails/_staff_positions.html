@@ -1,0 +1,68 @@
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+    <h2 style="margin-bottom: 0.25rem;">Staff Positions</h2>
+    <a href="{% url 'trails:home_assistant_check' %}" class="button button-small button-secondary">Check Home Assistant link</a>
+</div>
+<p class="text-muted" style="font-size: 0.85rem;">
+    Latest reported position per registered device{% if trail %}, compared with this trail{% else %}, compared with the nearest listed trail{% endif %}.
+    On trail means within {{ staff_settings.buffer_m|floatformat:0 }} m; positions older than {{ staff_settings.stale_seconds|floatformat:0 }} seconds are stale,
+    and fixes with reported error above {{ staff_settings.low_accuracy_m|floatformat:0 }} m are not classified.
+    Not an emergency tracking system.
+</p>
+
+{% if staff_positions %}
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Staff Member</th>
+                    <th>Status</th>
+                    <th>Last Seen</th>
+                    <th>GPS Accuracy</th>
+                    <th>Distance to Trail</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for position in staff_positions %}
+                    <tr>
+                        <td>
+                            <strong>{{ position.employee_name }}</strong>
+                            <div class="table-muted" style="font-size: 0.8rem;">
+                                {{ position.tracker.device_id }}{% if position.tracker.label %} · {{ position.tracker.label }}{% endif %}
+                            </div>
+                        </td>
+                        <td><span class="badge {{ position.state_badge }}" data-staff-state="{{ position.state }}">{{ position.state_label }}</span></td>
+                        <td>
+                            {% if position.has_position %}
+                                {{ position.observed_at|timesince }} ago
+                                <div class="table-muted" style="font-size: 0.8rem;">{{ position.observed_at }}</div>
+                            {% else %}
+                                <span class="table-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if position.accuracy_m is not None %}
+                                ±{{ position.accuracy_m|floatformat:0 }} m
+                            {% elif position.has_position %}
+                                <span class="table-muted">Not reported</span>
+                            {% else %}
+                                <span class="table-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if position.distance_m is not None %}
+                                {{ position.distance_m|floatformat:0 }} m
+                                {% if not trail and position.nearest_trail %}
+                                    <div class="table-muted" style="font-size: 0.8rem;">from {{ position.nearest_trail.name }}</div>
+                                {% endif %}
+                            {% else %}
+                                <span class="table-muted">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <p class="text-muted mb-0">No staff trackers are registered yet. Add staff radios under Staff Trackers in the admin.</p>
+{% endif %}

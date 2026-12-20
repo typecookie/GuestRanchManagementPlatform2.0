@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% load group_perms %}
+
+{% block title %}{{ trail.name }} | Trails{% endblock %}
+
+{% block extra_head %}{% include "trails/_map_assets.html" %}{% endblock %}
+
+{% block eyebrow %}Horse Trail{% endblock %}
+
+{% block page_title %}{{ trail.name }}{% endblock %}
+
+{% block page_subtitle %}
+View trail status, route details, and notes.
+{% endblock %}
+
+{% block page_actions %}
+{% can_do user "Trails" "write" as can_write %}
+<a href="{% url 'trails:trail_list' %}" class="button button-secondary">Back to Trails</a>
+{% if can_write %}
+<a href="{% url 'trails:trail_update' trail.pk %}" class="button button-primary">Edit Trail</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="detail-layout">
+    <section class="panel-stack">
+        <div class="detail-card">
+            <h2>Route Map</h2>
+            {% include "trails/_map.html" %}
+        </div>
+
+        {% if show_staff %}
+        <div class="detail-card">
+            {% include "trails/_staff_positions.html" %}
+        </div>
+        {% endif %}
+
+        <div class="detail-card">
+            <h2>Trail Details</h2>
+
+            <div class="detail-list">
+                <div class="detail-row">
+                    <div class="detail-label">Status</div>
+                    <div class="detail-value">
+                        {% if trail.status == 'open' %}
+                            <span class="badge badge-success">{{ trail.get_status_display }}</span>
+                        {% elif trail.status == 'caution' %}
+                            <span class="badge badge-warning">{{ trail.get_status_display }}</span>
+                        {% else %}
+                            <span class="badge badge-danger">{{ trail.get_status_display }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="detail-row">
+                    <div class="detail-label">Status Note</div>
+                    <div class="detail-value">
+                        {% if trail.status_note %}
+                            {{ trail.status_note }}
+                        {% else %}
+                            <span class="text-muted">None</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="detail-card">
+            <h2>Description</h2>
+            {% if trail.description %}
+                {{ trail.description|linebreaks }}
+            {% else %}
+                <p class="text-muted mb-0">No description has been added.</p>
+            {% endif %}
+        </div>
+
+        <div class="detail-card">
+            <h2>Notes</h2>
+            {% if trail.notes %}
+                {{ trail.notes|linebreaks }}
+            {% else %}
+                <p class="text-muted mb-0">No trail notes have been added.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <aside class="panel-stack">
+        <div class="detail-card">
+            <h2>Route</h2>
+            <div class="detail-list">
+                <div class="detail-row">
+                    <div class="detail-label">Distance</div>
+                    <div class="detail-value">
+                        {% if trail.distance_m is not None %}
+                            {{ trail.distance_miles|floatformat:2 }} mi ({{ trail.distance_km|floatformat:2 }} km)
+                        {% else %}
+                            <span class="text-muted">Unknown</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="detail-row">
+                    <div class="detail-label">Elevation Gain / Loss</div>
+                    <div class="detail-value">
+                        {% if trail.has_elevation %}
+                            +{{ trail.elevation_gain_m|floatformat:0 }} m / −{{ trail.elevation_loss_m|floatformat:0 }} m
+                        {% else %}
+                            <span class="text-muted">Not in route file</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="detail-row">
+                    <div class="detail-label">Elevation Range</div>
+                    <div class="detail-value">
+                        {% if trail.has_elevation %}
+                            {{ trail.min_elevation_m|floatformat:0 }} – {{ trail.max_elevation_m|floatformat:0 }} m
+                        {% else %}
+                            <span class="text-muted">Not in route file</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="detail-row">
+                    <div class="detail-label">Points</div>
+                    <div class="detail-value">{{ trail.point_count }}</div>
+                </div>
+                <div class="detail-row">
+                    <div class="detail-label">Source File</div>
+                    <div class="detail-value">
+                        {{ trail.source_filename|default:"—" }}
+                        {% if trail.source_format %}<span class="badge badge-neutral">{{ trail.get_source_format_display }}</span>{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="detail-card">
+            <h2>Record Info</h2>
+            <div class="detail-list">
+                <div class="detail-row">
+                    <div class="detail-label">Created</div>
+                    <div class="detail-value">{{ trail.created_at }}</div>
+                </div>
+                <div class="detail-row">
+                    <div class="detail-label">Updated</div>
+                    <div class="detail-value">{{ trail.updated_at }}</div>
+                </div>
+            </div>
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}{% include "trails/_map_scripts.html" %}{% endblock %}

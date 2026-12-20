@@ -15,7 +15,7 @@ def navigation_context(request):
         # Determine automatically based on current view / URL namespace
         if namespace in {"accounts", "groups", "employees"} or "operating" in url_name or path.startswith("/admin/"):
             active_department = "admin"
-        elif namespace == "horses":
+        elif namespace in {"horses", "trails"}:
             active_department = "barn"
         elif namespace == "bar":
             active_department = "bar"

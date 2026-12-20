@@ -1,4 +1,4 @@
-{% load static %}
+{% load static group_perms %}
 
 <!DOCTYPE html>
 <html lang="en">
@@ -7,6 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Guest Ranch Management{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/main.css' %}?v=9">
+    {% block extra_head %}{% endblock %}
 </head>
 <body>
     <div class="app-shell">
@@ -235,6 +236,16 @@
                         >
                             Saddles
                         </a>
+
+                        {% can_do user "Trails" "read" as can_read_trails %}
+                        {% if can_read_trails %}
+                        <a
+                            href="{% url 'trails:trail_list' %}?dept=barn"
+                            class="subnav-link {% if request.resolver_match.namespace == 'trails' %}is-active{% endif %}"
+                        >
+                            Trails
+                        </a>
+                        {% endif %}
 
                         <a
                             href="{% url 'contractors:contractor_list' %}?dept=barn"

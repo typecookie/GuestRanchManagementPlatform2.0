@@ -1,0 +1,21 @@
+[Unit]
+Description=Meshtastic MQTT bridge for Guest Ranch staff locations
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/guestranch
+Environment="PATH=/opt/guestranch/venv/bin"
+# Secrets (API token, MQTT password) live only in this root-owned, chmod 600 file.
+EnvironmentFile=/etc/guestranch/meshtastic-bridge.env
+ExecStart=/opt/guestranch/venv/bin/python -m services.meshtastic_bridge.bridge
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

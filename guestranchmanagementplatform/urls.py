@@ -35,6 +35,7 @@ urlpatterns = [
     path("groups/", include("apps.groups.urls")),
     path("contractors/", include("apps.contractors.urls")),
     path("bar/", include("apps.bar.urls")),
+    path("trails/", include("apps.trails.urls")),
     path("", include("apps.core.urls")),
 ]
 
