@@ -14,7 +14,7 @@ from apps.employees.models import Employee
 from apps.groups.utils import set_module_permissions
 
 from .geo import distance_to_route_m
-from .home_assistant import connection_settings, run_check
+from .home_assistant import bss_device_id, connection_settings, run_check
 from .importers import RouteImportError, import_route_file
 from .models import HomeAssistantConnection, LatestStaffLocation, LocationReceiverSettings, StaffTracker, Trail
 from .receiver import hash_token, token_source
@@ -603,6 +603,16 @@ class LocationApiTests(TestCase):
         self.assertEqual(location.accuracy_m, 9.2)
         self.assertEqual(location.altitude_m, 2318)
 
+    def test_registered_bss_tracker_id_is_accepted_by_location_api(self):
+        device_id = "bss|sensor.camper_uv_pro_last_bss_packet|grace"
+        tracker = StaffTracker.objects.create(employee=self.employee, device_id=device_id)
+
+        response = self.post(self.payload(device_id=device_id, accuracy_m=None))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["device_id"], device_id)
+        self.assertIsNone(tracker.latest_location.accuracy_m)
+
     def test_newer_update_replaces_position_without_history(self):
         self.post(self.payload(observed_at=(timezone.now() - timedelta(minutes=5)).isoformat()))
         response = self.post(self.payload(latitude=44.35, observed_at=timezone.now().isoformat()))
@@ -1035,6 +1045,110 @@ class HomeAssistantCheckTests(TestCase):
         })
         self.assertEqual(result["unregistered_entities"], ["device_tracker.unregistered"])
         self.assertEqual(urlopen.call_count, 3)
+
+    def test_bss_packet_matches_registered_sensor_and_callsign_with_meshtastic(self):
+        now = timezone.now()
+        bss_device_id = "bss|sensor.camper_uv_pro_last_bss_packet|grace"
+        self.add_tracker(bss_device_id, (44.3449333, -106.9608), now)
+        self.add_tracker("device_tracker.meshtastic_grace", (44.3449, -106.9608), now)
+        states = [
+            self.state("device_tracker.meshtastic_grace", last_updated=now),
+            {
+                "entity_id": "sensor.camper_uv_pro_last_bss_packet",
+                "state": "2026-12-23T18:37:33.227175",
+                "attributes": {
+                    "direction": "rx",
+                    "callsign": "Grace",
+                    "location_hex": "144CACCF0988092200000093",
+                    "latitude": 44.34493333333333,
+                    "longitude": -106.9608,
+                    "altitude": 2338,
+                },
+                "last_updated": now.isoformat(),
+            },
+        ]
+
+        with self.mock_home_assistant(states):
+            result = run_check()
+
+        rows = {row["entity_id"]: row for row in result["rows"]}
+        self.assertEqual(rows[bss_device_id]["status"], "in_sync")
+        self.assertAlmostEqual(rows[bss_device_id]["ha_latitude"], 44.34493333333333)
+        self.assertEqual(rows["device_tracker.meshtastic_grace"]["status"], "in_sync")
+
+    def test_bss_comparison_hides_nonmatching_callsign_and_transmitted_packets(self):
+        bss_device_id = "bss|sensor.camper_uv_pro_last_bss_packet|grace"
+        self.add_tracker(bss_device_id)
+
+        for direction, callsign, location_hex in (
+            ("rx", "Wrangler", "144CACCF0988092200000093"),
+            ("tx", "Grace", "144CACCF0988092200000093"),
+            ("rx", "Grace", None),
+        ):
+            with self.subTest(direction=direction, callsign=callsign, location_hex=location_hex):
+                states = [{
+                    "entity_id": "sensor.camper_uv_pro_last_bss_packet",
+                    "state": "2026-12-23T18:37:33.227175",
+                    "attributes": {
+                        "direction": direction,
+                        "callsign": callsign,
+                        "location_hex": location_hex,
+                        "latitude": 44.5,
+                        "longitude": -106.5,
+                    },
+                    "last_updated": timezone.now().isoformat(),
+                }]
+
+                with self.mock_home_assistant(states):
+                    result = run_check()
+
+                row = result["rows"][0]
+                self.assertEqual(row["status"], "no_matching_packet")
+                self.assertIsNone(row["ha_latitude"])
+                self.assertIsNone(row["ha_longitude"])
+
+    def test_bss_device_id_normalizes_case_and_rejects_ids_over_api_limit(self):
+        self.assertEqual(
+            bss_device_id(" SENSOR.Camper_BSS ", " Grace "),
+            "bss|sensor.camper_bss|grace",
+        )
+        self.assertIsNone(bss_device_id("sensor." + "a" * 50, "Grace"))
+
+    def test_unregistered_bss_packet_suggests_composite_tracker_id(self):
+        states = [
+            {
+                "entity_id": "sensor.camper_uv_pro_last_bss_packet",
+                "state": "2026-12-23T18:37:33.227175",
+                "attributes": {
+                    "direction": "rx",
+                    "callsign": "Grace",
+                    "location_hex": "144CACCF0988092200000093",
+                    "latitude": 44.34493333333333,
+                    "longitude": -106.9608,
+                },
+                "last_updated": timezone.now().isoformat(),
+            },
+            {
+                "entity_id": "sensor.invalid_location_packet",
+                "state": "2026-12-23T18:37:34.227175",
+                "attributes": {
+                    "direction": "rx",
+                    "callsign": "NoFix",
+                    "location_hex": "000000000000000000000000",
+                    "latitude": 0,
+                    "longitude": 0,
+                },
+                "last_updated": timezone.now().isoformat(),
+            },
+        ]
+
+        with self.mock_home_assistant(states):
+            result = run_check()
+
+        self.assertEqual(
+            result["unregistered_entities"],
+            ["bss|sensor.camper_uv_pro_last_bss_packet|grace"],
+        )
 
     def test_401_reports_a_bad_token(self):
         error = urllib.error.HTTPError("http://home-assistant.test:8123/api/", 401, "Unauthorized", {}, None)

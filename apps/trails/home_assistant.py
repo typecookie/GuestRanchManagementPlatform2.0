@@ -162,10 +162,43 @@ STATUS_LABELS = {
     "not_in_ha": "Not in Home Assistant",
     "unavailable": "Unavailable in Home Assistant",
     "no_coordinates": "No coordinates in Home Assistant",
+    "no_matching_packet": "No matching received BSS packet",
     "not_received": "Not received by Django",
     "django_behind": "Django behind Home Assistant",
     "in_sync": "In sync",
 }
+
+BSS_DEVICE_ID_PREFIX = "bss|"
+
+
+def bss_device_id(sensor_entity_id, callsign):
+    """Return the registered tracker ID for one callsign reported by a BSS sensor."""
+    if not isinstance(sensor_entity_id, str) or not isinstance(callsign, str):
+        return None
+    sensor_entity_id = sensor_entity_id.strip().lower()
+    callsign = callsign.strip().lower()
+    if (
+        not sensor_entity_id.startswith("sensor.")
+        or not callsign
+        or "|" in sensor_entity_id
+        or "|" in callsign
+    ):
+        return None
+    device_id = f"{BSS_DEVICE_ID_PREFIX}{sensor_entity_id}|{callsign}"
+    return device_id if len(device_id) <= 64 else None
+
+
+def parse_bss_device_id(device_id):
+    """Split a registered BSS tracker ID into its Home Assistant sensor and callsign."""
+    if not isinstance(device_id, str):
+        return None
+    normalized_id = device_id.strip().lower()
+    if not normalized_id.startswith(BSS_DEVICE_ID_PREFIX):
+        return None
+    sensor_entity_id, separator, callsign = normalized_id[len(BSS_DEVICE_ID_PREFIX):].partition("|")
+    if not separator or bss_device_id(sensor_entity_id, callsign) != normalized_id:
+        return None
+    return sensor_entity_id, callsign
 
 
 def _coordinate(value, minimum, maximum):
@@ -192,7 +225,7 @@ def _parse_ha_datetime(value):
     return result
 
 
-def _tracking_row(tracker, ha_state):
+def _tracking_row(tracker, ha_state, bss_callsign=None):
     location = getattr(tracker, "latest_location", None)
     row = {
         "tracker": tracker,
@@ -211,10 +244,26 @@ def _tracking_row(tracker, ha_state):
         row["home_assistant_state"] = ha_state.get("state")
         row["status"] = "unavailable"
     else:
-        row["home_assistant_state"] = ha_state.get("state")
         attributes = ha_state.get("attributes")
         if not isinstance(attributes, dict):
             attributes = {}
+        if bss_callsign is not None:
+            packet_callsign = attributes.get("callsign")
+            has_location_packet = (
+                isinstance(packet_callsign, str)
+                and packet_callsign.strip().lower() == bss_callsign
+                and str(attributes.get("direction", "")).strip().lower() == "rx"
+                and isinstance(attributes.get("location_hex"), str)
+                and bool(attributes["location_hex"].strip())
+            )
+            if not has_location_packet:
+                row["home_assistant_state"] = "Waiting for matching BSS location packet"
+                row["status"] = "no_matching_packet"
+                row["status_label"] = STATUS_LABELS[row["status"]]
+                return row
+            row["home_assistant_state"] = f"Received BSS packet from {packet_callsign.strip()}"
+        else:
+            row["home_assistant_state"] = ha_state.get("state")
         latitude = _coordinate(attributes.get("latitude"), -90, 90)
         longitude = _coordinate(attributes.get("longitude"), -180, 180)
         row["ha_last_updated"] = _parse_ha_datetime(ha_state.get("last_updated"))
@@ -294,13 +343,43 @@ def run_check():
         StaffTracker.objects.filter(is_active=True).select_related("employee", "latest_location")
     )
     registered_ids = set(StaffTracker.objects.values_list("device_id", flat=True))
-    result["rows"] = [
-        _tracking_row(tracker, states_by_entity.get(tracker.device_id))
-        for tracker in active_trackers
-    ]
-    result["unregistered_entities"] = sorted(
+    rows = []
+    for tracker in active_trackers:
+        bss_source = parse_bss_device_id(tracker.device_id)
+        if bss_source is None:
+            rows.append(_tracking_row(tracker, states_by_entity.get(tracker.device_id)))
+        else:
+            sensor_entity_id, callsign = bss_source
+            rows.append(_tracking_row(
+                tracker,
+                states_by_entity.get(sensor_entity_id),
+                bss_callsign=callsign,
+            ))
+    result["rows"] = rows
+
+    unregistered_entities = {
         entity_id
         for entity_id in states_by_entity
         if entity_id.startswith("device_tracker.") and entity_id not in registered_ids
-    )
+    }
+    for entity_id, state in states_by_entity.items():
+        attributes = state.get("attributes")
+        if not isinstance(attributes, dict):
+            continue
+        latitude = _coordinate(attributes.get("latitude"), -90, 90)
+        longitude = _coordinate(attributes.get("longitude"), -180, 180)
+        if (
+            not entity_id.startswith("sensor.")
+            or str(attributes.get("direction", "")).strip().lower() != "rx"
+            or not isinstance(attributes.get("location_hex"), str)
+            or not attributes["location_hex"].strip()
+            or latitude is None
+            or longitude is None
+            or (latitude == 0 and longitude == 0)
+        ):
+            continue
+        suggested_id = bss_device_id(entity_id, attributes.get("callsign"))
+        if suggested_id is not None and suggested_id not in registered_ids:
+            unregistered_entities.add(suggested_id)
+    result["unregistered_entities"] = sorted(unregistered_entities)
     return result

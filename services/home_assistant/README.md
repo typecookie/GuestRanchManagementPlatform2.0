@@ -1,18 +1,21 @@
 # Home Assistant → Trails staff tracking
 
-Sends staff Meshtastic positions to the Trails map **directly from Home Assistant**.
-No MQTT broker and no separate bridge program are needed.
+Sends staff positions from Meshtastic and/or HTCommander BSS to the Trails map **directly from Home Assistant**.
+No MQTT broker or separate bridge program is needed for either source.
 
 ```
-Staff radios ──mesh──> USB node on the HA Pi ──> Meshtastic integration
-   (device_tracker.* entities) ──> automation + rest_command ──HTTPS──> /trails/api/locations/
+Meshtastic radios ──mesh──> USB node ──> device_tracker.* ──┐
+                                                            ├─> HA automations + rest_command ──> /trails/api/locations/
+UV-PRO BSS reports ──> HTCommander sensor attributes ─────┘
 ```
 
+The two automations are independent: configure and enable either one or both.
 It works with the Meshtastic integration over **serial/USB, TCP, or Bluetooth**
 (written for the entity layout of `netnutmike/homeassistant-meshtastic`, based on the
 official integration 0.6.1). Each staff radio that reports a position appears in Home
 Assistant as a `device_tracker` entity with `latitude`, `longitude`, `gps_accuracy`, and an
-`altitude` attribute.
+`altitude` attribute. HTCommander exposes the most recent BSS packet in a sensor such as
+`sensor.camper_uv_pro_last_bss_packet`, including the sender callsign and parsed coordinates.
 
 ## 1. Django server
 
@@ -24,9 +27,13 @@ Assistant as a `device_tracker` entity with `latitude`, `longitude`, `gps_accura
    into Home Assistant's `secrets.yaml` immediately. Django stores only a SHA-256 hash and
    the last four characters; the full token cannot be retrieved after leaving the page.
    Generating another token immediately invalidates the previous web token.
-3. In **Django admin → Staff Trackers**, add one tracker per radio:
-   - **Device ID**: the Home Assistant entity ID, e.g. `device_tracker.grace_radio`
+3. In **Django admin → Staff Trackers**, add one tracker per radio/source:
+   - **Meshtastic Device ID**: its Home Assistant entity ID, e.g. `device_tracker.grace_radio`
      (find it in Developer Tools → States, filter `device_tracker.`).
+   - **BSS Device ID**: `bss|<sensor entity ID>|<callsign lowercase>`, for example
+     `bss|sensor.camper_uv_pro_last_bss_packet|grace`. Use the exact sensor that publishes
+     the last BSS packet and the sender's callsign; the check page also suggests IDs for
+     unregistered BSS packets it currently sees.
    - **Employee**: the staff member carrying that radio.
 4. In **Group Management**, give the right groups **Staff Tracking** access. Staff Tracking
    write access is required to configure the receiver.
@@ -36,6 +43,8 @@ the web token, Django falls back to the environment value; if neither exists, th
 HTTP 503. Set `TRAILS_LOCATION_API_REQUIRE_HTTPS=True` in production.
 
 If you rename an entity in Home Assistant, update its Device ID in Django too.
+If the same employee has both a Meshtastic device and a BSS radio, register each source
+separately; they remain separate trackers and each keeps its own latest position.
 
 ### Optional web connection check
 
@@ -54,7 +63,7 @@ To compare Home Assistant's current radio positions with the latest positions st
 - `TRAILS_HOME_ASSISTANT_VERIFY_SSL`: defaults to `True`; set to `False` only for a trusted LAN test with a self-signed certificate.
 - `TRAILS_HOME_ASSISTANT_TIMEOUT_SECONDS`: defaults to `5` seconds.
 
-With **Staff Tracking** read access, open **Trails → Staff Positions → Check Home Assistant link**. The page checks the API, compares registered radios, lists unregistered `device_tracker` entities, and shows the position receiver URL and whether its token comes from the web interface or server environment. A loopback warning means you must configure a reachable base URL before using it from Home Assistant. The check page never writes to Home Assistant or sends Home Assistant data anywhere except the page response.
+With **Staff Tracking** read access, open **Trails → Staff Positions → Check Home Assistant link**. The page checks the API, compares registered radios, lists unregistered `device_tracker` entities and BSS source IDs, and shows the position receiver URL and whether its token comes from the web interface or server environment. BSS comparison matches both the sensor entity and callsign, so a packet from another radio on the same sensor is not presented as this employee's position. A loopback warning means you must configure a reachable base URL before using it from Home Assistant. The check page never writes to Home Assistant or sends Home Assistant data anywhere except the page response.
 
 ## 2. Home Assistant
 
@@ -69,15 +78,18 @@ With **Staff Tracking** read access, open **Trails → Staff Positions → Check
    guestranch_location_api_url: "https://ranch.example.com/trails/api/locations/"
    guestranch_location_api_auth: "Bearer <token generated in the Django receiver settings>"
    ```
-4. In the package, replace the example entities under `triggers → entity_id` with your
-   staff radios. Only list staff radios: this keeps phones and other trackers out of Django.
+4. In the package, replace the example entity IDs in each automation:
+   - Meshtastic: list the staff radios' `device_tracker.*` entities in the Meshtastic automation.
+   - BSS: set the `sensor.*_last_bss_packet` entity in the BSS automation. The callsign is
+     read from each received packet, and Django accepts only callsigns registered in Staff Trackers.
+   Remove or disable either automation if you are not using that source.
 5. Developer Tools → YAML → **Check configuration**, then restart Home Assistant.
 
 ## 3. Check it
 
 - Move a staff radio (or wait for its next position broadcast).
-- **Settings → Automations → "Guest Ranch: send staff radio positions to Trails" → Traces**
-  shows each run and the API response.
+- **Settings → Automations → Traces** for either **"Guest Ranch: send staff radio positions to Trails"**
+  or **"Guest Ranch: send HTCommander BSS staff positions to Trails"** shows its runs and API response.
 - A successful response is `{"status": "updated", ...}`. A failed one is also written to
   **Settings → System → Logs** under `guestranch_trails`.
 - Open a trail in Django: the radio appears as a marker in the staff table and on the map.
@@ -114,9 +126,18 @@ Then use `http://<PC LAN IP>:8000/trails/api/locations/` as `guestranch_location
 - **Accuracy.** `gps_accuracy` reflects the channel's **position precision** setting, not
   the GPS receiver's error. Full precision reports `0`, which is sent as "unknown". Set the
   staff channel's position precision to full (or high) so markers aren't shown as low accuracy.
+- **BSS packets.** The automation sends only `rx` packets with a callsign, a nonempty
+  `location_hex`, and valid coordinates. It uses the sensor's timezone-aware `last_updated`
+  time as receive time, not the packet timestamp, and sends accuracy as unknown. A sensor
+  stores only its latest packet, so if a different radio reports next, the check page waits
+  for the registered callsign's next packet instead of reusing the other radio's coordinates.
+- **BSS device ID limit.** The combined ID must be at most 64 characters, matching Django's
+  existing tracker limit. Long callsigns or entity IDs are skipped by the automation.
 - Django keeps only the latest position per radio; there is no movement history.
 
-This is not emergency-grade tracking: positions depend on the mesh reaching the HA node.
+This is not emergency-grade tracking: positions depend on the mesh reaching the HA node or
+HTCommander receiving and publishing the BSS report. Use only radio transmissions permitted
+under the ranch's business-band authorization and equipment rules.
 
 ## Security notes
 

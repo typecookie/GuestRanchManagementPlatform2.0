@@ -90,7 +90,9 @@ class StaffTracker(models.Model):
         unique=True,
         help_text=(
             "ID sent by the location source: the Home Assistant entity ID "
-            "(e.g. device_tracker.grace_radio) or a Meshtastic node ID from the MQTT bridge (e.g. !a1b2c3d4)."
+            "(e.g. device_tracker.grace_radio), a Meshtastic node ID from the MQTT bridge "
+            "(e.g. !a1b2c3d4), or an HTCommander BSS sensor and callsign "
+            "(e.g. bss|sensor.camper_uv_pro_last_bss_packet|grace)."
         ),
     )
     label = models.CharField(

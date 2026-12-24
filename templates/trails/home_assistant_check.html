@@ -7,7 +7,7 @@
 {% block page_title %}Home Assistant Connection Check{% endblock %}
 
 {% block page_subtitle %}
-Check whether Home Assistant is reachable and whether its staff radio positions are reaching Django.
+Check whether Home Assistant is reachable and whether its Meshtastic or HTCommander BSS positions are reaching Django.
 {% endblock %}
 
 {% block page_actions %}
@@ -106,6 +106,7 @@ Check whether Home Assistant is reachable and whether its staff radio positions 
 {% if connected %}
 <div class="detail-card" style="margin-bottom: 1.5rem;">
     <h2>Registered staff radio comparison</h2>
+    <p class="text-muted">BSS reports are matched by both the configured sensor and callsign; packets from other radios on that sensor are not shown for this staff member.</p>
     {% if rows %}
     <div class="table-responsive">
         <table class="data-table">
@@ -175,14 +176,14 @@ Check whether Home Assistant is reachable and whether its staff radio positions 
 </div>
 
 <div class="detail-card">
-    <h2>Unregistered Home Assistant trackers</h2>
+    <h2>Unregistered Home Assistant sources</h2>
     {% if unregistered_entities %}
-        <p class="text-muted">These entities are present in Home Assistant but do not match a registered Staff Tracker device ID.</p>
+        <p class="text-muted">These device trackers or received BSS source IDs are present in Home Assistant but do not match a registered Staff Tracker device ID.</p>
         <ul>
             {% for entity_id in unregistered_entities %}<li><code>{{ entity_id }}</code></li>{% endfor %}
         </ul>
     {% else %}
-        <p class="text-muted mb-0">No unregistered <code>device_tracker</code> entities were found.</p>
+        <p class="text-muted mb-0">No unregistered device trackers or BSS sources were found.</p>
     {% endif %}
 </div>
 {% endif %}

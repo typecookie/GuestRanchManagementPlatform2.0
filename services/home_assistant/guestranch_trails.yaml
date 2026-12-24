@@ -1,18 +1,18 @@
-# Guest Ranch Trails: send staff Meshtastic positions from Home Assistant to Django.
+# Guest Ranch Trails: send staff Meshtastic and HTCommander BSS positions to Django.
 #
 # Install as a Home Assistant package (see README.md in this folder):
 #   1. Copy this file to /config/packages/guestranch_trails.yaml
 #   2. Add the two secrets below to /config/secrets.yaml
-#   3. Replace the example entity IDs in the automation trigger with your
-#      staff radios' device_tracker entities, then restart Home Assistant.
+#   3. Replace the Meshtastic device_tracker and BSS sensor examples with your
+#      staff radios' entities, then restart Home Assistant.
 #
 # Required secrets (/config/secrets.yaml):
 #   guestranch_location_api_url: "https://ranch.example.com/trails/api/locations/"
 #   guestranch_location_api_auth: "Bearer <same value as TRAILS_LOCATION_API_TOKEN>"
 #
-# Each entity ID listed below must also be registered in Django
-# (Admin -> Staff Trackers -> Device ID), e.g. "device_tracker.grace_radio".
-# Unregistered entities are rejected by Django with HTTP 403.
+# Meshtastic device_tracker IDs are registered directly in Django. BSS trackers
+# use "bss|<sensor entity ID>|<callsign lowercase>" as their registered ID.
+# Unregistered IDs are rejected by Django with HTTP 403.
 
 rest_command:
   guestranch_staff_location:
@@ -87,3 +87,66 @@ automation:
               message: >-
                 Trails location API returned HTTP {{ guestranch_response.status }}
                 for {{ trigger.entity_id }}: {{ guestranch_response.content }}
+
+  - id: guestranch_send_bss_staff_locations
+    alias: "Guest Ranch: send HTCommander BSS staff positions to Trails"
+    description: >-
+      Posts received BSS location packets from the configured HTCommander sensor.
+      The registered tracker ID includes the sensor entity and callsign so packets
+      from other radios on the same sensor cannot be attributed to this staff member.
+    mode: queued
+    max: 25
+    triggers:
+      - trigger: state
+        entity_id:
+          # Replace with the Last BSS Packet sensor shown by HTCommander in Home Assistant.
+          - sensor.camper_uv_pro_last_bss_packet
+    conditions:
+      - condition: template
+        value_template: >-
+          {% set new = trigger.to_state %}
+          {% set old = trigger.from_state %}
+          {% set attributes = new.attributes if new is not none else {} %}
+          {% set callsign = attributes.get('callsign') %}
+          {% set tracker_id = 'bss|' ~ trigger.entity_id ~ '|' ~ (callsign|string|trim|lower) %}
+          {% set latitude = attributes.get('latitude') %}
+          {% set longitude = attributes.get('longitude') %}
+          {{ new is not none
+             and old is not none
+             and old.state not in ['unavailable', 'unknown']
+             and (old.attributes.get('timestamp') != attributes.get('timestamp')
+                  or old.attributes.get('location_hex') != attributes.get('location_hex'))
+             and (attributes.get('direction', '') | string | lower) == 'rx'
+             and callsign is string
+             and callsign | trim != ''
+             and attributes.get('location_hex') is string
+             and attributes.get('location_hex') | trim != ''
+             and is_number(latitude)
+             and is_number(longitude)
+             and -90 <= latitude | float <= 90
+             and -180 <= longitude | float <= 180
+             and not (latitude | float == 0 and longitude | float == 0)
+             and (tracker_id | length) <= 64 }}
+    actions:
+      - action: rest_command.guestranch_staff_location
+        data:
+          device_id: "{{ 'bss|' ~ trigger.entity_id ~ '|' ~ trigger.to_state.attributes.callsign | trim | lower }}"
+          latitude: "{{ trigger.to_state.attributes.latitude }}"
+          longitude: "{{ trigger.to_state.attributes.longitude }}"
+          altitude_m: "{{ trigger.to_state.attributes.get('altitude') }}"
+          accuracy_m: null
+          # Use HA's aware state update time; the packet's own timestamp may be naive.
+          observed_at: "{{ trigger.to_state.last_updated.isoformat() }}"
+        response_variable: guestranch_response
+      - if:
+          - condition: template
+            value_template: "{{ guestranch_response.status != 200 }}"
+        then:
+          - action: system_log.write
+            data:
+              level: warning
+              logger: guestranch_trails
+              message: >-
+                Trails location API returned HTTP {{ guestranch_response.status }}
+                for BSS tracker {{ 'bss|' ~ trigger.entity_id ~ '|' ~ trigger.to_state.attributes.callsign | trim | lower }}:
+                {{ guestranch_response.content }}
